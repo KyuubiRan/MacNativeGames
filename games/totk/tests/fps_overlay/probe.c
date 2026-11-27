@@ -164,6 +164,14 @@ int main(void) {
     colours(w, h, &green, &yellow);
     CHECK(yellow == 0 && green > 0, "plain line: %d yellow and %d green pixels", yellow, green);
 
+    fps_overlay_set_hud_mode(HUD_MODE_OFF);
+    CHECK(!fps_overlay_hints_enabled()&&!fps_overlay_full_hud(), "off hides every in-picture HUD layer");
+    fps_overlay_set_hud_mode(HUD_MODE_PANEL);
+    CHECK(fps_overlay_hud_mode()==HUD_MODE_PANEL&&!fps_overlay_hints_enabled()&&!fps_overlay_full_hud(), "graph-only mode has no corner text");
+    fps_overlay_set_hud_mode(HUD_MODE_MINIMAL);
+    CHECK(fps_overlay_hints_enabled()&&!fps_overlay_full_hud(), "minimal mode has only FPS text");
+    fps_overlay_set_hud_mode(HUD_MODE_ALL);
+    CHECK(fps_overlay_hints_enabled()&&fps_overlay_full_hud(), "full mode retains telemetry");
     CHECK(fps_overlay_value() == -1, "value before any present");
     uint64_t k = 0; double t = 100.0;
     for (int i = 0; i < 120; i++) { fps_overlay_note(++k, t); t += 1.0 / 60; }

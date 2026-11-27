@@ -1,0 +1,18 @@
+"""Native offline fixtures and instruction checks; --main-image is a private, decompressed 1.4.3 NSO image."""
+import argparse
+import pathlib
+import subprocess
+import tempfile
+
+p=argparse.ArgumentParser(description=__doc__)
+p.add_argument('--main-image',required=True,type=pathlib.Path)
+a=p.parse_args()
+image=a.main_image.resolve(strict=True)
+source=pathlib.Path(__file__).resolve().parent
+game=source.parents[1]
+with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
+    for name,extra in [('items',[]),('world',[str(source/'fixtures.S')])]:
+        binary=pathlib.Path(work)/name
+        subprocess.run(['xcrun','clang','-std=c11','-O1','-Wall','-Wextra','-Werror','-I'+str(game/'runtime'),
+                        str(source/(name+'.c')),*extra,'-o',str(binary)],check=True)
+        subprocess.run([str(binary),str(image)],check=True,timeout=30)

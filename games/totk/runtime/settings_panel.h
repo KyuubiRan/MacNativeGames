@@ -1,11 +1,10 @@
 /* The settings panel (Mac; included by frontend.m): key 1 opens and closes it (runtime/input.c), Esc and its close
    button close it. User 2026-10-25: it replaces the shortcut keys 2-7 and their reminder box. PR #1210: the pages
-   (Display, Input, User, Effects, Key bindings, Update) are chosen by the tabs at the top, or L1 / R1 on a controller;
+   (Display, Input, User, Effects, Cheats, Key bindings, Update) are chosen by the tabs at the top, or L1 / R1 on a controller;
    the version in the bottom-left corner instead of the overlay box; no key hints at the bottom. One row per setting, a
    pop-up menu, a switch or a slider, each applied at once:
    Display
-     overlay              all / FPS + playtime / off               fps_overlay_set_hud_mode (gfx/nvn/fps_overlay.c)
-     FPS graph            switch, default on                 fps-graph.txt above the game's folder (both games)
+     FPS display          off / current + average / graph / full   fps_overlay_set_hud_mode (gfx/nvn/fps_overlay.c)
      frame lock           off / 30 / 40 / 60 / 72 / 90 / 120  nvn_fps_lock_set (gfx/nvn/hle_nvn.c; user 2026-10-25 "锁帧")
                                                              frame lock and frame interpolation exclude each other: picking
                                                              one turns the other off (user 2026-10-25, not to mislead)
@@ -231,7 +230,8 @@ static void settings_effects_restore(void) {}
 #endif
 static void settings_restore_begin(void) {
  int v;char word[32];
- if(settings_read_int("graphics-overlay.txt",&v)&&v<=HUD_MODE_MINIMAL)fps_overlay_set_hud_mode(v);
+ if(settings_read_int("graphics-overlay.txt",&v)&&v<=HUD_MODE_PANEL)fps_overlay_set_hud_mode(v);
+ hud_overlay_mode_changed();
  if(!getenv("TOTK_MFX")&&runtime_setting_word("graphics-frame.txt",word,sizeof word)){
   int n=0;char tail=0;
   if(sscanf(word,"lock-%d %c",&n,&tail)==1&&(n>0&&totk_fps_limit_valid(n))){dm_gfx_set_flag("mfx_interp",MFX_OFF);nvn_fps_lock_set(n);}
@@ -276,7 +276,9 @@ static void settings_restore_start(void) {
 
 /* The pages, in tab order. A page added here is counted in perPage (the panel height), given its tab, and its rows a
    SETTINGS_PAGE_* below. VR (zeldaVR) is last and only there while VR is on (settings_pages). */
-enum { SETTINGS_PAGE_DISPLAY, SETTINGS_PAGE_INPUT, SETTINGS_PAGE_USERS, SETTINGS_PAGE_EFFECTS, SETTINGS_PAGE_BINDINGS, SETTINGS_PAGE_UPDATE, SETTINGS_PAGE_VR, SETTINGS_PAGES };
+#include "pickup_assist.h"
+#include "cheats.h"
+enum { SETTINGS_PAGE_DISPLAY, SETTINGS_PAGE_INPUT, SETTINGS_PAGE_USERS, SETTINGS_PAGE_EFFECTS, SETTINGS_PAGE_MODS, SETTINGS_PAGE_BINDINGS, SETTINGS_PAGE_UPDATE, SETTINGS_PAGE_VR, SETTINGS_PAGES };
 int vr_enabled(void);   /* zeldaVR/gfx/totk_vr.m: a headset link was asked for (TOTK_VR_CONTROL) */
 static int settings_pages(void){return vr_enabled()?SETTINGS_PAGES:SETTINGS_PAGE_VR;}
 static void settings_refresh_all(void);
@@ -658,12 +660,10 @@ static TOTKSettingRow *settings_botw_fov_row(void) {
 static NSArray<TOTKSettingRow *> *settings_rows(void) {
  NSMutableArray<TOTKSettingRow *> *rows=[NSMutableArray array];
  /* Display */
- [rows addObject:settings_row(settings_text("性能信息","Overlay"),
-  @[settings_text("全部（FPS、着色器、读取、游玩时间）","All (FPS, shaders, load, playtime)"),settings_text("FPS 与游玩时间","FPS + playtime"),settings_on_off(0)],
-  @[@(HUD_MODE_ALL),@(HUD_MODE_MINIMAL),@(HUD_MODE_OFF)],
-  ^int{return fps_overlay_hud_mode();},^(int v){fps_overlay_set_hud_mode(v);settings_save_int("graphics-overlay.txt",v,"overlay");[(TOTKHudBox *)hudBox refresh];})];
- [rows addObject:settings_row(settings_text("帧率图","FPS graph"),nil,nil,
-  ^int{return fpsGraphEnabled;},^(int v){fpsGraphEnabled=v;runtime_shared_setting_save("fps-graph.txt",v?"on":"off","FPS graph");[(TOTKFpsGraph *)fpsGraphBox setEnabled:v];[(TOTKHudBox *)hudBox refresh];})];
+ [rows addObject:settings_row(settings_text("FPS 显示","FPS display"),
+  @[settings_on_off(0),settings_text("仅 FPS","FPS only"),settings_text("FPS 面板","FPS panel"),settings_text("完整信息","Full information")],
+  @[@(HUD_MODE_OFF),@(HUD_MODE_MINIMAL),@(HUD_MODE_PANEL),@(HUD_MODE_ALL)],
+  ^int{return fps_overlay_hud_mode();},^(int v){fps_overlay_set_hud_mode(v);settings_save_int("graphics-overlay.txt",v,"overlay");hud_overlay_mode_changed();})];
  NSMutableArray<NSString *> *lockChoices=[NSMutableArray array];
  NSMutableArray<NSNumber *> *lockValues=[NSMutableArray array];
  for(unsigned i=0;i<TOTK_FPS_LIMIT_COUNT;i++){
@@ -752,6 +752,25 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
  [rows addObject:settings_aniso_row()];
  [rows addObjectsFromArray:settings_effect_rows()];
  for(NSUInteger i=0;i<rows.count;i++)rows[i].page=i<display?SETTINGS_PAGE_DISPLAY:i<input?SETTINGS_PAGE_INPUT:i<users?SETTINGS_PAGE_USERS:SETTINGS_PAGE_EFFECTS;
+ NSUInteger mods=rows.count;
+ if(runtime_pickup_available()){
+  [rows addObject:settings_row(settings_text("长按连续拾取非装备道具","Hold to pick up non-equipment"),nil,nil,
+   ^int{return runtime_pickup_setting(0);},^(int v){runtime_pickup_setting_set(0,v);})];
+  TOTKSettingRow *hold=settings_row(settings_text("长按触发时间（毫秒）","Hold threshold (ms)"),nil,nil,
+   ^int{return runtime_pickup_setting(1);},^(int v){runtime_pickup_setting_set(1,v);});
+  hold.sliderMin=50;hold.sliderMax=300;[rows addObject:hold];
+  TOTKSettingRow *interval=settings_row(settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),nil,nil,
+   ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
+  interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
+ }else [rows addObject:settings_fixed(settings_text("长按连续拾取非装备道具","Hold to pick up non-equipment"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature"};
+ for(int c=0;c<CHEAT_COUNT;c++){
+  if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),nil,nil,
+   ^int{return runtime_cheat_enabled(c);},^(int v){runtime_cheat_set(c,v);})];
+  else [rows addObject:settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"))];
+ }
+ for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;
  if(vr_enabled()){   /* zeldaVR, its own page: the game's render resolution again (the display page's setting), camera, VR settings */
   NSUInteger vr=rows.count;
   if(res.count>=2)[rows addObject:settings_row(settings_text("游戏渲染分辨率","Game render resolution"),res,resModes,
@@ -960,7 +979,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  title.textColor=NSColor.whiteColor;title.frame=NSMakeRect(18,h-38,300,24);[self addSubview:title];
  NSButton *close=[NSButton buttonWithTitle:@"✕" target:self action:@selector(close:)];close.bordered=NO;close.refusesFirstResponder=YES;
  close.font=[NSFont systemFontOfSize:15 weight:NSFontWeightBold];close.contentTintColor=NSColor.whiteColor;close.frame=NSMakeRect(W-40,h-40,28,28);[self addSubview:close];
- NSArray<NSString *> *tabNames=@[settings_text("画面","Display"),settings_text("输入","Input"),settings_text("用户","User"),settings_text("画面效果","Effects"),settings_text("按键设置","Key bindings"),settings_text("更新","Update")];
+ NSArray<NSString *> *tabNames=@[settings_text("画面","Display"),settings_text("输入","Input"),settings_text("用户","User"),settings_text("画面效果","Effects"),settings_text("金手指","Cheats"),settings_text("按键设置","Key bindings"),settings_text("更新","Update")];
  if(vr_enabled())tabNames=[tabNames arrayByAddingObject:@"VR"];
  NSSegmentedControl *tabs=[NSSegmentedControl segmentedControlWithLabels:tabNames
   trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(tabChanged:)];

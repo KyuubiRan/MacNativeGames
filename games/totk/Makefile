@@ -255,8 +255,8 @@ probe-memory: runtime
 	@cat analysis/native-memory-probe.json
 
 .PHONY: probe-input
-build/input-probe: scripts/input_probe.c runtime/input.c runtime/hid_feedback.c runtime/feedback_settings.h runtime/motion_fusion.c runtime/autoload.c runtime/autoload.h runtime/runtime.h
-	xcrun clang -std=c11 -O1 -Wall -Wextra -Werror scripts/input_probe.c runtime/input.c runtime/hid_feedback.c runtime/motion_fusion.c runtime/autoload.c -o "$@"
+build/input-probe: scripts/input_probe.c runtime/input.c runtime/hid_feedback.c runtime/feedback_settings.h runtime/motion_fusion.c runtime/autoload.c runtime/autoload.h runtime/runtime.h runtime/pickup_assist.h tests/pickup_assist/input_stubs.c
+	xcrun clang -std=c11 -O1 -Wall -Wextra -Werror scripts/input_probe.c runtime/input.c runtime/hid_feedback.c runtime/motion_fusion.c runtime/autoload.c tests/pickup_assist/input_stubs.c -o "$@"
 probe-input: build/input-probe
 	build/input-probe > analysis/native-input-probe.json
 	@cat analysis/native-input-probe.json

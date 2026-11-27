@@ -120,6 +120,9 @@ static NSProgressIndicator *bootProgress;
 static NSView *hudBox;   /* the FPS / shader / load box (TOTKHudBox), nil with TOTK_HUD=corners */
 static NSView *fpsGraphBox;
 static int fpsGraphEnabled;
+static BOOL hud_graph_visible(void){int mode=fps_overlay_hud_mode();return mode==HUD_MODE_PANEL||mode==HUD_MODE_ALL;}
+static int hud_average_fps(void);
+static void hud_overlay_mode_changed(void);
 /* The settings panel (key 1, settings_panel.h): while it is open the game gets no keyboard or mouse input. */
 static int settingsOpen;
 static void settings_show(int open);
@@ -392,13 +395,20 @@ static NSString *hud_settings_hint(void) {
  self.label=[NSTextField labelWithString:@""];self.label.alignment=NSTextAlignmentLeft;self.label.maximumNumberOfLines=0;self.label.lineBreakMode=NSLineBreakByClipping;[self addSubview:self.label];
  [self refresh];if(hud_compact()){__weak TOTKHudBox *weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}}return self;}
 -(void)refresh{
- BOOL showText=hud_compact()&&fps_overlay_hud_mode()!=HUD_MODE_OFF;
+ int mode=fps_overlay_hud_mode();fpsGraphEnabled=hud_graph_visible();
+ BOOL showText=hud_compact()&&(mode==HUD_MODE_ALL||mode==HUD_MODE_MINIMAL);
  self.hidden=!showText&&!fpsGraphEnabled;self.label.hidden=!showText;
  if(showText){
   NSFont *mono=[NSFont monospacedSystemFontOfSize:10.5 weight:NSFontWeightMedium];
   NSColor *green=[NSColor colorWithCalibratedRed:80/255.0 green:1 blue:120/255.0 alpha:1],*yellow=[NSColor colorWithCalibratedRed:1 green:230/255.0 blue:40/255.0 alpha:1];
   NSMutableAttributedString *a=[NSMutableAttributedString new];
-  int full=fps_overlay_full_hud();   // FPS only: the FPS line (line 0); the others keep their last text, so skip them
+  int full=fps_overlay_full_hud();
+  if(!full){
+   int current=fps_overlay_value(),average=hud_average_fps();
+   NSString *cur=current<0?@"--":[NSString stringWithFormat:@"%d",current],*avg=average<0?@"--":[NSString stringWithFormat:@"%d",average];
+   NSString *line=[NSString stringWithFormat:@(TOTK_UI("FPS 当前 %@ / 平均 %@\n","FPS current %@ / average %@\n")),cur,avg];
+   [a appendAttributedString:[[NSAttributedString alloc] initWithString:line attributes:@{NSFontAttributeName:mono,NSForegroundColorAttributeName:green}]];
+  }else{
   for(int i=0;i<4;i++){char t[128];int hl=0;if((!full&&i!=0)||!hud_snapshot(i,t,sizeof t,&hl))continue;   // FPS, shaders, render pipelines, load
    [a appendAttributedString:[[NSAttributedString alloc] initWithString:[([NSString stringWithUTF8String:t] ?: @"") stringByAppendingString:@"\n"] attributes:@{NSFontAttributeName:mono,NSForegroundColorAttributeName:hl?yellow:green}]];}
   if(!a.length)[a appendAttributedString:[[NSAttributedString alloc] initWithString:@"FPS --\n" attributes:@{NSFontAttributeName:mono,NSForegroundColorAttributeName:green}]];
@@ -413,6 +423,7 @@ static NSString *hud_settings_hint(void) {
    attributes:@{NSFontAttributeName:mono,NSForegroundColorAttributeName:[NSColor colorWithCalibratedWhite:0.6 alpha:1]}]];
   [a appendAttributedString:[[NSAttributedString alloc] initWithString:[hud_settings_hint() stringByAppendingString:@"\n"]
    attributes:@{NSFontAttributeName:mono,NSForegroundColorAttributeName:[NSColor colorWithCalibratedWhite:0.6 alpha:1]}]];
+  }
   [a deleteCharactersInRange:NSMakeRange(a.length-1,1)];   // no empty line under the last one
   BOOL changed=![a isEqualToAttributedString:self.label.attributedStringValue];
   if(changed)self.label.attributedStringValue=a;
@@ -441,6 +452,7 @@ static NSString *hud_settings_hint(void) {
 @property(strong) NSTimer *timer;
 -(void)setEnabled:(BOOL)enabled;
 -(void)sample;
+-(int)averageFPS;
 @end
 @implementation TOTKFpsGraph
 -(instancetype)initWithFrame:(NSRect)frame {
@@ -448,7 +460,7 @@ static NSString *hud_settings_hint(void) {
  return self;
 }
 -(void)setEnabled:(BOOL)enabled {
- self.hidden=!enabled;
+ self.hidden=!enabled||!hud_graph_visible();
  [self.timer invalidate];
  self.timer=nil;
  _sampleCount=0;
@@ -466,6 +478,11 @@ static NSString *hud_settings_hint(void) {
   _samples[FPS_GRAPH_SAMPLES-1]=fps;
  }
  [self setNeedsDisplay:YES];
+}
+-(int)averageFPS{
+ int64_t total=0;NSUInteger n=0;
+ for(NSUInteger i=0;i<_sampleCount;i++)if(_samples[i]>=0){total+=_samples[i];n++;}
+ return n?(int)lround((double)total/n):-1;
 }
 -(void)drawRect:(NSRect)dirtyRect {
  (void)dirtyRect;
@@ -539,6 +556,7 @@ static NSString *hud_settings_hint(void) {
  if(points==1)[[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(last.x-1,last.y-1,2,2)] fill];
 }
 @end
+static int hud_average_fps(void){return fpsGraphBox?[(TOTKFpsGraph *)fpsGraphBox averageFPS]:-1;}
 /* zeldaVR: the headset's picture on the Mac window (user 2026-10-29: "屏幕 显示 类似vr 那种 两个屏幕"): both eyes side by side,
    the newest image the VR thread handed to the streamer (gfx/nvn/totk_vr.m vr_mirror_copy, an IOSurface, +1), as this
    view's layer contents over the game's picture, 60 times a second; hidden while there is none (VR off, not connected,
@@ -640,7 +658,7 @@ static void front_menubar_fps_add(NSMenu *bar){   // from front_install_menu
  about.enabled=NO;[fpsMenu addItem:about];fpsMenu.autoenablesItems=NO;
  const char *commit=getenv("TOTK_SOURCE_COMMIT");   /* the commit the app was built from (build_app.py, the launcher) */
  if(commit&&*commit){NSMenuItem *build=[[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@(TOTK_UI("版本 %s","Build %s")),commit] action:nil keyEquivalent:@""];build.enabled=NO;[fpsMenu addItem:build];}
- fpsMenuItem=[[NSMenuItem alloc] initWithTitle:@"FPS --" action:nil keyEquivalent:@""];fpsMenuItem.submenu=fpsMenu;[bar addItem:fpsMenuItem];
+ fpsMenuItem=[[NSMenuItem alloc] initWithTitle:@"FPS --" action:nil keyEquivalent:@""];fpsMenuItem.submenu=fpsMenu;fpsMenuItem.hidden=fps_overlay_hud_mode()==HUD_MODE_OFF;[bar addItem:fpsMenuItem];
 }
 /* TOTK_TITLE_FPS=1: the window title also ends in the frame rate ("Tears of the Kingdom  Mac — Ver. 1.4.3 — 60 FPS"),
    kept after whatever title the game set. Off by default: the menu bar already shows it. */
@@ -650,7 +668,7 @@ static void front_title_fps(NSString *fps){
  if(!title_fps_enabled()||!window)return;
  NSString *now=window.title;
  if(!titleShown||![now isEqualToString:titleShown])titleBase=now;   // the game changed its title: keep that one as the base
- titleShown=[NSString stringWithFormat:@"%@ — %@",titleBase,fps];
+ titleShown=fps_overlay_hud_mode()==HUD_MODE_OFF?titleBase:[NSString stringWithFormat:@"%@ — %@",titleBase,fps];
  if(![now isEqualToString:titleShown])window.title=titleShown;
 }
 static void front_menubar_fps(void){   // starts the refresh once the window exists
@@ -658,8 +676,16 @@ static void front_menubar_fps(void){   // starts the refresh once the window exi
  fpsTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t){(void)t;
   int gen=0,fps=dm_gfx_fps_now?dm_gfx_fps_now(&gen):-1;
   NSString *title=fps<0?@"FPS --":gen>0?[NSString stringWithFormat:@"%d+%d FPS",fps,gen]:[NSString stringWithFormat:@"%d FPS",fps];
+  fpsMenuItem.hidden=fps_overlay_hud_mode()==HUD_MODE_OFF;
   if(fpsMenu&&![fpsMenu.title isEqualToString:title]){fpsMenu.title=title;fpsMenuItem.title=title;}
   front_title_fps(title);}];
+}
+static void hud_overlay_mode_changed(void){
+ fpsGraphEnabled=hud_graph_visible();
+ [(TOTKFpsGraph *)fpsGraphBox setEnabled:fps_overlay_hud_mode()!=HUD_MODE_OFF];
+ [(TOTKHudBox *)hudBox refresh];
+ fpsMenuItem.hidden=fps_overlay_hud_mode()==HUD_MODE_OFF;
+ if(fps_overlay_hud_mode()==HUD_MODE_OFF)front_title_fps(nil);
 }
 /* The drawable follows the window's pixel size; the present pass scales the game picture (1920x1080 docked) into it and
    keeps 16:9 (black bars on other shapes), so a larger window or full screen shows the game at its own resolution instead
@@ -879,10 +905,7 @@ void runtime_front_run(void(*callback)(void)){
    [window.contentView addSubview:mirror positioned:NSWindowBelow relativeTo:bootOverlay];}
   TOTKHudBox *box=[[TOTKHudBox alloc] initWithFrame:NSZeroRect];box.autoresizingMask=NSViewMinXMargin|NSViewMinYMargin;
   [window.contentView addSubview:box positioned:NSWindowBelow relativeTo:bootOverlay];hudBox=box;
-  /* The settings panel's FPS graph switch, one for both games (user 2026-10-29: "改成两个游戏共用 默认打开"): fps-graph.txt
-     in the folder above the game's ("on" / "off"), on when there is none. */
-  {char word[16];fpsGraphEnabled=1;if(runtime_shared_setting_word("fps-graph.txt",word,sizeof word))fpsGraphEnabled=!!strncmp(word,"off",3);}
-  TOTKFpsGraph *graph=[[TOTKFpsGraph alloc] initWithFrame:NSZeroRect];[box addSubview:graph];fpsGraphBox=graph;[graph setEnabled:fpsGraphEnabled];[box refresh];
+  TOTKFpsGraph *graph=[[TOTKFpsGraph alloc] initWithFrame:NSZeroRect];[box addSubview:graph];fpsGraphBox=graph;hud_overlay_mode_changed();
   [window makeFirstResponder:window.contentView];[window center];
   if(window.level==NSFloatingWindowLevel){NSRect f=window.frame;[window setFrameOrigin:NSMakePoint(NSMaxX(vis)-f.size.width,NSMaxY(vis)-f.size.height)];}   /* TOTK_WINDOW_FLOAT: top-right corner */
   front_sync_drawable();

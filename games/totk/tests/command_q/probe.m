@@ -41,6 +41,12 @@ void runtime_gamepad_text_read(RuntimeGamepadState *out){*out=(RuntimeGamepadSta
 #endif
 #ifndef FRONTEND_REAL_GAMEPAD
 int runtime_setting_word(const char *n,char *s,size_t z){(void)n;(void)s;(void)z;return 0;}
+int runtime_pickup_available(void){return 0;}
+int runtime_pickup_setting(int i){(void)i;return 0;}
+void runtime_pickup_setting_set(int i,int v){(void)i;(void)v;}
+int runtime_cheat_available(int i){(void)i;return 0;}
+int runtime_cheat_enabled(int i){(void)i;return 0;}
+void runtime_cheat_set(int i,int v){(void)i;(void)v;}
 #endif
 #ifndef FRONTEND_REAL_GAMEPAD
 void runtime_setting_save(const char *n,const char *s,const char *w){(void)n;(void)s;(void)w;}
@@ -112,17 +118,18 @@ void runtime_oe_push_message(uint32_t message){(void)message;}
 void hle_bind_system_event(void *event,int autoclear){(void)event;(void)autoclear;}
 void hle_signal_system_event(void *event){(void)event;}
 uint64_t dm_nvn_frame_count(void){return 0;}
-void fps_overlay_set_hud_mode(int mode){(void)mode;}
-int hud_compact(void){return 0;}
+static int hudModeFixture=HUD_MODE_ALL;
+void fps_overlay_set_hud_mode(int mode){hudModeFixture=mode;}
+int hud_compact(void){return getenv("TOTK_TEST_COMPACT_HUD")!=NULL;}
 int hud_snapshot(int line,char *out,size_t n,int *highlight){(void)line;(void)out;(void)n;(void)highlight;return 0;}
-int fps_overlay_full_hud(void){return 1;}
+int fps_overlay_full_hud(void){return hudModeFixture==HUD_MODE_ALL;}
 int dm_gfx_fps_now(int *generated){if(generated)*generated=0;return -1;}
 void runtime_aspect_view(double w,double h){(void)w;(void)h;}
 int taa_enabled(void){return 0;}
 /* The settings panel (runtime/settings_panel.h) is not opened here. */
 void taa_set(int on){(void)on;}
 int mfx_requested(void){return 0;}
-int fps_overlay_hud_mode(void){return 1;}
+int fps_overlay_hud_mode(void){return hudModeFixture;}
 void dm_gfx_set_flag(const char *name,int value){(void)name;(void)value;}
 void dm_gfx_aniso_start(int n){(void)n;} int dm_gfx_aniso_locked(void){return 0;} int dm_gfx_aniso(void){return 0;} void dm_gfx_aniso_set(int n){(void)n;}   /* the display page's anisotropy row (nvn_mtl.m) */
 int runtime_output_modes(void){return 0;}
@@ -164,7 +171,8 @@ int runtime_triggers_locked(void){return 0;}
 int runtime_triggers_choice(void){return 0;}
 void runtime_triggers_choose(int on){(void)on;}
 void runtime_triggers_release(void){fprintf(stderr,"[probe] triggers released\n");}   /* the window's close lets the DualSense go */
-int fps_overlay_value(void){return 0;}   /* the HUD's FPS graph (PR #940) */
+static int fpsValueFixture;
+int fps_overlay_value(void){return fpsValueFixture;}
 
 static NSEvent *key(NSEventModifierFlags flags){
  return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0

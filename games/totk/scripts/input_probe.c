@@ -1,4 +1,5 @@
 #include "../runtime/runtime.h"
+#include "../runtime/pickup_assist.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -200,12 +201,16 @@ int main(void){
  runtime_input_key(13,1);runtime_input_key(2,1);runtime_input_key(123,1);read(&out.state,1,&id);need(out.state.lx==32767&&out.state.ly==32767&&out.state.rx==-32767,"native key axes");
  runtime_input_clear();read(&out.state,1,&id);need(!out.state.buttons&&!out.state.lx&&!out.state.ly&&!out.state.rx,"full input reset");
  fake_pad.buttons=1;fake_pad.connected=1;read(&out.state,1,&id);need(out.state.buttons==1,"held controller A reaches the game");
+ uint64_t pickupSince=runtime_pickup_hold_started();need(pickupSince!=0,"pickup hold starts on the mapped A sample");
+ uint32_t absent=1;read(&out.state,1,&absent);need(runtime_pickup_hold_started()==pickupSince,"polling an unattached pad does not reset the active pickup hold");
+ read(&out.state,1,&id);need(runtime_pickup_hold_started()==pickupSince,"continued hold keeps its original timestamp");
  runtime_input_key(13,1);runtime_input_key(123,1);runtime_input_mouse(0,1);
  fake_pad.lx=12345;fake_pad.ry=-23456;
  runtime_input_clear_window();read(&out.state,1,&id);
  need(out.state.buttons==1&&out.state.lx==12345&&!out.state.ly&&!out.state.rx&&out.state.ry==-23456,"focus loss releases keyboard/mouse while preserving held controller buttons and sticks");
  read(&out.state,1,&id);need(out.state.buttons==1&&out.state.lx==12345&&out.state.ry==-23456,"background controller remains held without a new input event");
  fake_pad.buttons=0;fake_pad.lx=fake_pad.ry=0;read(&out.state,1,&id);need(!out.state.buttons&&!out.state.lx&&!out.state.ry,"controller release while unfocused clears the game input");
+ need(!runtime_pickup_hold_started(),"pickup hold stops at release");
  fake_pad.buttons=1;runtime_input_clear();read(&out.state,1,&id);need(!out.state.buttons,"full input reset still releases a held controller button");
  const unsigned dpad[]={19,20,21,23};   /* 2 3 4 5: d-pad left, up, right, down */
  for(unsigned i=0;i<4;i++){

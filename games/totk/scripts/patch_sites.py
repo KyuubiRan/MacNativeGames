@@ -35,6 +35,7 @@ VERSIONS = ('v0', 'v121', 'v143')
 GUARDS = {'v121': 'TOTK_GAME_V121', 'v143': 'TOTK_GAME_V143'}
 # The version-specific patch source (game_patches.c is shared by 1.0.0 and 1.2.1).
 PATCHER = {'v0': 'game_patches.c', 'v121': 'game_patches.c', 'v143': 'game_patches_v143.c'}
+PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h')}
 
 Site = namedtuple('Site', 'label offset size')
 MAX_IMAGE = 0x8000000     # 128 MiB: above every main image, below every instruction word a table mentions
@@ -46,6 +47,7 @@ DIRECTIVE = re.compile(r'#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
 # lists (the ultrawide stub sites) and the two ways a site is written through a helper call.
 PATCH_ENTRY = re.compile(r'\{[ \t]*(0x[0-9a-fA-F]+)[ \t]*,[ \t]*0x[0-9a-fA-F]+[ \t]*,')
 SITE_LIST = re.compile(r'uint64_t[ \t]+sites\[\][ \t]*=[ \t]*\{([^}]*)\}')
+CHEAT_SITE_LIST = re.compile(r'uint64_t\s+\w*Sites\s*\[\]\s*=\s*\{([^}]*)\}')
 BRANCH_ARG = re.compile(r'\bbranch[ \t]*\([ \t]*(0x[0-9a-fA-F]+)')
 BASE_PLUS = re.compile(r'm->base[ \t]*\+[ \t]*(0x[0-9a-fA-F]+)')
 CLOTH = re.compile(r'cloth_inline\[3\][ \t]*=[ \t]*\{(.*?)\};', re.S)
@@ -148,7 +150,7 @@ def _sites_in_literals(text, source):
     found = []
     for match in PATCH_ENTRY.finditer(text):
         found.append((int(match.group(1), 16), _line_of(text, match.start())))
-    for match in SITE_LIST.finditer(text):
+    for match in list(SITE_LIST.finditer(text)) + list(CHEAT_SITE_LIST.finditer(text)):
         for number in re.findall(r'0x[0-9a-fA-F]+', match.group(1)):
             found.append((int(number, 16), _line_of(text, match.start())))
     for pattern in (BRANCH_ARG, BASE_PLUS):
@@ -201,6 +203,10 @@ def patcher_sites(version):
         for match in CLOTH_CALL.finditer(body):
             for number in match.groups():
                 found.append(Site(f'{source} cloth_call/update+{int(number, 16):#x}', int(number, 16), 4))
+    for name in PATCH_HEADERS.get(version, ()):
+        header = RUNTIME / name
+        if header.is_file():
+            found.extend(_sites_in_literals(header.read_text(), name))
     return found
 
 

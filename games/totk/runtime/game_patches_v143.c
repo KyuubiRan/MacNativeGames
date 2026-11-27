@@ -76,6 +76,10 @@ static uint32_t branch(uint64_t pc,uint64_t target){
     if((delta&3)||delta<-(1<<27)||delta>=(1<<27))runtime_fail("1.4.3 patch branch outside range");
     return 0x14000000|(((uint32_t)(delta>>2))&0x3ffffff);
 }
+#include "pickup_assist_v143.h"
+#include "cheats_patch_v143.h"
+#include "cheats_items_v143.h"
+#include "cheats_world_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
  * explicit time-factor path still constructs {factor / 30, factor} every
@@ -1863,6 +1867,10 @@ static void patch_fixed_res(Module *m);
 void runtime_game_patches(Module *m) {
     runtime_survey_init(m);
     if (strcmp(m->name, "main")) runtime_fail("1.4.3 game patches expect main");
+#if !TARGET_OS_IPHONE
+    { const Patch pickup[]={{0x23fae68,0x97df44f4,0}}; patch_pickup_assist(m,pickup[0].off,pickup[0].original); }
+    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);}
+#endif
     patch_realtime(m);
     patch_output_res(m);
     patch_render_res(m);

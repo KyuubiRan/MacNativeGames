@@ -159,6 +159,8 @@ int runtime_setting_word(const char *name, char *word, size_t size) {
 }
 /* ... and saves one, as controller-type.txt is saved (the settings panel's controller rows). */
 void runtime_setting_save(const char *name, const char *word, const char *what) { setting_write(name, word, what); }
+#include "pickup_assist_settings.h"
+#include "cheats_settings.h"
 /* The same for a setting both games share (shared_setting_path). */
 int runtime_shared_setting_word(const char *name, char *word, size_t size) {
     char path[4096];

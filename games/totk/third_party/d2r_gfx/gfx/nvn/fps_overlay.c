@@ -40,10 +40,10 @@ static const Glyph FONT[] = {
 /* The settings panel's overlay choice (key 1 opens it, runtime/frontend.m): all, minimal (FPS only) or off. */
 static _Atomic int g_hud_mode = HUD_MODE_ALL;
 int fps_overlay_hud_mode(void) { return atomic_load_explicit(&g_hud_mode, memory_order_relaxed); }
-int fps_overlay_hints_enabled(void) { return fps_overlay_hud_mode() != HUD_MODE_OFF; }
+int fps_overlay_hints_enabled(void) { int mode=fps_overlay_hud_mode();return mode==HUD_MODE_ALL||mode==HUD_MODE_MINIMAL; }
 int fps_overlay_full_hud(void) { return fps_overlay_hud_mode() == HUD_MODE_ALL; }
 void fps_overlay_set_hud_mode(int mode) {
-    if (mode == HUD_MODE_OFF || mode == HUD_MODE_ALL || mode == HUD_MODE_MINIMAL)
+    if (mode == HUD_MODE_OFF || mode == HUD_MODE_ALL || mode == HUD_MODE_MINIMAL || mode == HUD_MODE_PANEL)
         atomic_store_explicit(&g_hud_mode, mode, memory_order_relaxed);
 }
 
