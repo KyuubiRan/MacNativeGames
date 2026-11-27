@@ -3,7 +3,8 @@
 static _Atomic int cheatAvailable[CHEAT_COUNT], cheatRequested[CHEAT_COUNT], cheatEffective[CHEAT_COUNT];
 static pthread_once_t cheatSettingsOnce=PTHREAD_ONCE_INIT;
 static const char *const cheatFiles[CHEAT_COUNT]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt",
-    "cheat-items.txt","cheat-stealth.txt","cheat-temperature.txt"};
+    "cheat-items.txt","cheat-stealth.txt","cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt",
+    "cheat-ultrahand.txt","cheat-fast-bow.txt"};
 static void cheat_settings_load(void){
     for(int i=0;i<CHEAT_COUNT;i++){
         char word[32],extra;int v;

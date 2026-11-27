@@ -11,7 +11,14 @@ image=a.main_image.resolve(strict=True)
 source=pathlib.Path(__file__).resolve().parent
 game=source.parents[1]
 with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
-    for name,extra in [('items',[]),('world',[str(source/'fixtures.S')])]:
+    cases = [
+        ('items', []),
+        ('world', [str(source/'fixtures.S')]),
+        ('vitals', [str(source/'vitals_fixtures.S')]),
+        ('actions', [str(source/'vitals_fixtures.S')]),
+        ('ultrahand', [str(source/'ultrahand_fixtures.S')]),
+    ]
+    for name,extra in cases:
         binary=pathlib.Path(work)/name
         subprocess.run(['xcrun','clang','-std=c11','-O1','-Wall','-Wextra','-Werror','-I'+str(game/'runtime'),
                         str(source/(name+'.c')),*extra,'-o',str(binary)],check=True)

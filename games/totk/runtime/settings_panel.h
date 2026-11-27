@@ -754,7 +754,7 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
  for(NSUInteger i=0;i<rows.count;i++)rows[i].page=i<display?SETTINGS_PAGE_DISPLAY:i<input?SETTINGS_PAGE_INPUT:i<users?SETTINGS_PAGE_USERS:SETTINGS_PAGE_EFFECTS;
  NSUInteger mods=rows.count;
  if(runtime_pickup_available()){
-  [rows addObject:settings_row(settings_text("长按连续拾取非装备道具","Hold to pick up non-equipment"),nil,nil,
+  [rows addObject:settings_row(settings_text("长按拾取","Hold pickup"),nil,nil,
    ^int{return runtime_pickup_setting(0);},^(int v){runtime_pickup_setting_set(0,v);})];
   TOTKSettingRow *hold=settings_row(settings_text("长按触发时间（毫秒）","Hold threshold (ms)"),nil,nil,
    ^int{return runtime_pickup_setting(1);},^(int v){runtime_pickup_setting_set(1,v);});
@@ -762,9 +762,9 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   TOTKSettingRow *interval=settings_row(settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),nil,nil,
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
   interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
- }else [rows addObject:settings_fixed(settings_text("长按连续拾取非装备道具","Hold to pick up non-equipment"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature"};
+ }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限体力","无限耐力","究极手解限","快速拉弓"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw"};
  for(int c=0;c<CHEAT_COUNT;c++){
   if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),nil,nil,
    ^int{return runtime_cheat_enabled(c);},^(int v){runtime_cheat_set(c,v);})];
