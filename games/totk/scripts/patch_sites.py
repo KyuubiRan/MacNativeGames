@@ -35,7 +35,7 @@ VERSIONS = ('v0', 'v121', 'v143')
 GUARDS = {'v121': 'TOTK_GAME_V121', 'v143': 'TOTK_GAME_V143'}
 # The version-specific patch source (game_patches.c is shared by 1.0.0 and 1.2.1).
 PATCHER = {'v0': 'game_patches.c', 'v121': 'game_patches.c', 'v143': 'game_patches_v143.c'}
-PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h', 'cheats_ultrahand_v143.h')}
+PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h', 'cheats_ultrahand_v143.h', 'cheats_energy_v143.h')}
 
 Site = namedtuple('Site', 'label offset size')
 MAX_IMAGE = 0x8000000     # 128 MiB: above every main image, below every instruction word a table mentions
@@ -156,7 +156,10 @@ def _sites_in_literals(text, source):
     for pattern in (BRANCH_ARG, BASE_PLUS):
         for match in pattern.finditer(text):
             found.append((int(match.group(1), 16), _line_of(text, match.start())))
-    return [Site(f'{source}:{line}', offset, 4) for offset, line in found]
+    sites = [Site(f'{source}:{line}', offset, 4) for offset, line in found]
+    for match in re.finditer(r'const\s+uint64_t\s+\w*PointerSlot\s*=\s*(0x[0-9a-fA-F]+)', text):
+        sites.append(Site(f'{source}:{_line_of(text, match.start())} pointer', int(match.group(1), 16), 8))
+    return sites
 
 
 def _line_of(text, index):

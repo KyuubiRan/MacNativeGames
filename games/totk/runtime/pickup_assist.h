@@ -4,7 +4,7 @@
 /* Native settings and the physical/logically mapped pickup hold. No buttons are injected into HID. */
 int runtime_pickup_available(void);
 void runtime_pickup_available_set(int available);
-int runtime_pickup_setting(int index);                 /* 0 enabled, 1 hold ms, 2 interval ms */
+int runtime_pickup_setting(int index);                 /* 0 hold enabled, 1 hold ms, 2 interval ms, 3 auto enabled */
 void runtime_pickup_setting_set(int index, int value);
 uint64_t runtime_pickup_hold_started(void);            /* monotonic ns, zero after release/capture */
 

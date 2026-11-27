@@ -1,97 +1,106 @@
-/* Only the 1.4.3 Mac pickup action's input predicate is extended. The normal HID state, dialog/menu input and every
-   other interaction keep their original edge semantics. Included after branch() in game_patches_v143.c. */
+/* 1.4.3 ordinary item pickup. Run in the Player AttentionReceiver's normal per-frame prepare phase, then
+   submit the same native action request as ExecutePlayerCommonDo. No global A repeats or inventory grants.
+   Included after cheats_patch_v143.h, before the module's text/data permissions are sealed. */
 #include "pickup_assist.h"
 #if !TARGET_OS_IPHONE
-static uint64_t pickupLastSince, pickupLastRepeat;
-static int pickupLog;
+static void (*pickupPrepare)(void *);
 static void *(*pickupCurrent)(void *, void *, int, int);
-static void *pickupCategoryMethod;
+static void (*pickupRequest)(void *, unsigned, void *);
+static void *(*pickupItemInfo)(void *, const void *);
+static uintptr_t *pickupItemRoot;
+static uint64_t pickupLastSince, pickupLastRepeat;
+static _Atomic uint64_t pickupTicks, pickupEligible, pickupRequests;
 static uintptr_t pickup_ptr(const void *base, size_t offset) {
     uintptr_t value; memcpy(&value, (const uint8_t *)base + offset, sizeof value); return value;
 }
 static unsigned pickup_word(const void *base, size_t offset) {
     unsigned value; memcpy(&value, (const uint8_t *)base + offset, sizeof value); return value;
 }
-/* PouchContent's strong enum return uses the indirect-result register x8, including for a four-byte enum. */
-__asm__(".text\n.p2align 2\n_pickup_category_native:\n"
-        "stp x29, x30, [sp, #-32]!\nmov x29, sp\nadd x8, sp, #16\nblr x1\n"
-        "ldr w0, [sp, #16]\nldp x29, x30, [sp], #32\nret\n");
-extern unsigned pickup_category_native(void *pouch_reference, void *method);
-static void *pickup_target(void *actor, unsigned *action, unsigned *category) {
-    *action = *category = UINT32_MAX;
-    uintptr_t components = actor ? pickup_ptr(actor, 0x228) : 0;
-    uintptr_t receiver = components ? pickup_ptr((void *)components, 0x128) : 0;
-    if (!receiver) return NULL;
-    /* AttentionReceiver's own current, eligible DoAction client. This is the same getter that the unmodified
-       ExecutePlayerPickUp immediately calls through GetDoActionActorLink, not a nearby-actor search. */
-    void *slot = pickupCurrent((void *)receiver, NULL, -1, -1);
-    uintptr_t client = slot ? pickup_ptr(slot, 0) : 0;
-    uint16_t valid = 0;
-    if (!client) return NULL;
-    memcpy(&valid, (void *)(client + 0x20), sizeof valid);
-    if (!(valid & 1)) return NULL;
-    *action = pickup_word((void *)client, 0x34);
-    uintptr_t target = pickup_ptr((void *)client, 8);
-    if (!target) return NULL;
-    components = pickup_ptr((void *)target, 0x228);
-    uintptr_t pouch = components ? pickup_ptr((void *)components, 0x208) : 0;
-    if (pouch) *category = pickup_category_native(&pouch, pickupCategoryMethod);
-    else if (pickup_word((void *)target, 0x5a8) & 0x10) {
-        /* Loose arrows use ExecutePlayerPickUp's Actor flag path, without PouchContent. Keep the name check
-           as well: other objects with that flag must not acquire an invented pouch category. */
-        const char *name = (const char *)pickup_ptr((void *)target, GAME_ACTOR_NAME);
-        if (name && !strncmp(name, "Obj_Arrow", 9)) *category = 2;
-    }
-    return (void *)target;
+static unsigned pickup_half(const void *base, size_t offset) {
+    uint16_t value; memcpy(&value, (const uint8_t *)base + offset, sizeof value); return value;
 }
-static int pickup_pressed(void *player, unsigned key, void *actor) {
-    /* Exactly the original native predicate at main+0x1bcc238. A genuine press always retains its original behavior. */
-    uintptr_t bits = pickup_ptr(player, 0x38);
-    int pressed = bits && key < 64 ? (int)((pickup_ptr((void *)bits, 0) >> key) & 1) : 0;
-    if (key != 4) return pressed;
-    /* The native pause-group flag also protects inventory, map, dialogs and cutscene pauses. A genuine press still
-       reaches the game's normal handler; a long hold never creates a pickup while the Player is paused. */
-    if(!pressed&&(!actor||(pickup_word(actor,0x5ac)&0x40)))return 0;
+static unsigned pickup_category(void *target) {
+    /* Ordinary items such as meat and growing mushrooms have no PouchContent component at +0x208.
+       Resolve their actual PouchActorInfo row, just as the native item acquisition code at +0x20ae2b4 does.
+       Actor +0x18 is the SafeString returned by +0x2ae6b18, not a guessed actor-name prefix. */
+    uintptr_t root = pickupItemRoot ? *pickupItemRoot : 0;
+    uintptr_t table = root ? pickup_ptr((void *)root, 0x60) : 0;
+    void *row = table ? pickupItemInfo((void *)table, (uint8_t *)target + 0x18) : NULL;
+    const char *category = row ? (const char *)pickup_ptr(row, 0x80) : NULL;
+    if (!category) return UINT32_MAX;
+    static const char *const names[] = {"Weapon","Bow","Arrow","Shield","Armor","Material","Food",
+                                       "SpecialParts","KeyItem","Rupee","Grain","SpecialPower"};
+    for (unsigned i=0;i<sizeof names/sizeof *names;i++) if (!strcmp(category,names[i])) return i;
+    return UINT32_MAX;
+}
+static void pickup_tick(void *receiver) {
+    uintptr_t actor = pickup_ptr(receiver, 0x18);
+    uintptr_t components = actor ? pickup_ptr((void *)actor, 0x228) : 0;
+    uintptr_t player = components ? pickup_ptr((void *)components, 0x3a8) : 0;
+    if (!player || pickup_ptr((void *)components,0x128)!=(uintptr_t)receiver) return;
+    atomic_fetch_add_explicit(&pickupTicks, 1, memory_order_relaxed);
+    int automatic = runtime_pickup_setting(3), hold = runtime_pickup_setting(0);
+    if ((!automatic && !hold) || !runtime_gamepad_game_input() ||
+        (pickup_word((void *)actor, 0x5ac) & 0x40) || (pickup_half(receiver, 0x194) & 0x80) ||
+        pickup_word((void *)player,0x118c)!=2) return; /* native ordinary-item prompt, not carry/ability context */
     uint64_t now = runtime_now_ns(), since = runtime_pickup_hold_started();
-    if (since != pickupLastSince) { pickupLastSince = since; pickupLastRepeat = 0; }
-    int enabled = runtime_pickup_setting(0);
-    /* The mapped HID A hold is the source of truth, including while walking between targets. Do not require
-       a second game-side input bit, whose action processing can consume/filter it independently. */
-    if (!pressed && (!enabled || !runtime_gamepad_game_input() ||
-        !pickup_repeat_due(now, since, pickupLastRepeat, runtime_pickup_setting(1), runtime_pickup_setting(2)))) return 0;
-    if (pressed && !pickupLog) return 1;
-    unsigned action, category;
-    void *target = pickup_target(actor, &action, &category);
-    unsigned active = pickup_word(player, 0x118c);
-    /* Player's pickup state and AttentionClient's DoAction are separate enums (e.g. pickup state 2 can target
-       a loose arrow whose client action is 9). Comparing their numeric values rejected valid pickups. */
-    int allowed = target && (active == 1 || active == 2 || active == 29) && pickup_category_allowed(category);
-    if (pickupLog && (pressed || allowed)) {
-        const char *name = target ? (const char *)pickup_ptr(target, GAME_ACTOR_NAME) : "(none)";
-        fprintf(stderr, "[pickup] %s target=%.80s action=%u native-action=%u category=%u eligible=%d\n",
-                pressed ? "manual" : "repeat", name ? name : "(unnamed)", action, active, category, allowed);
-    }
-    if (pressed) return 1;
-    if (!allowed) return 0;
-    pickupLastRepeat = now;
-    return 1;
+    if (!automatic && since != pickupLastSince) { pickupLastSince = since; pickupLastRepeat = 0; }
+    int interval = runtime_pickup_setting(2);
+    if (automatic) {
+        if (pickupLastRepeat && (now < pickupLastRepeat || now-pickupLastRepeat < (uint64_t)interval*1000000)) return;
+    } else if (!pickup_repeat_due(now,since,pickupLastRepeat,runtime_pickup_setting(1),interval)) return;
+    void *slot = pickupCurrent(receiver, NULL, -1, -1);
+    uintptr_t client = slot ? pickup_ptr(slot,0) : 0;
+    if (!client || !(pickup_half((void *)client,0x20)&1)) return;
+    /* Captured live in 1.4.3: ordinary meat/mushrooms/arrows=9; weapons/bows/shields=8,
+       investigation=10, carryable rocks=4, NPC conversation=1. Only ordinary Catch requests are automated.
+       The native getter supplies its current in-range eligible target; no radius or candidate list is expanded. */
+    if (pickup_word((void *)client,0x34)!=9) return;
+    uintptr_t target=pickup_ptr((void *)client,8);
+    if (!target || !(pickup_word((void *)target,0x5a8)&0x10) ||
+        !pickup_category_allowed(pickup_category((void *)target))) return;
+    atomic_fetch_add_explicit(&pickupEligible, 1, memory_order_relaxed);
+    /* Original +0x1b27264 performs the ActorLink/event bookkeeping. The game's item actor still decides whether
+       acquisition succeeds and handles inventory limits, pickup effects and actor removal through its normal AI. */
+    pickupRequest(receiver,9,NULL);
+    pickupLastRepeat=now;
+    atomic_fetch_add_explicit(&pickupRequests, 1, memory_order_relaxed);
 }
-static void patch_pickup_assist(Module *m, uint64_t site, uint32_t original) {
-    /* The top 96 bytes already belong to the two camera veneers and VR B2. Reserve the next 32, checking all bytes. */
-    uint64_t data = (m->file_size + 0x3fff) & ~0x3fffULL, stub = (data - 128) & ~15ULL;
-    uint32_t got; memcpy(&got, m->base + site, 4);
-    const uint32_t predicate[] = {0xf9401c08, 0xf9400108, 0x9ac12508, 0x12000100, 0xd65f03c0};
-    if (getenv("TOTK_EXPORT_IOS") || got != original || stub < m->patch_off ||
-        memcmp(m->base + 0x1bcc238, predicate, sizeof predicate)) return;
-    for (unsigned i = 0; i < 32; i++) if (m->base[stub + i]) return;
-    uint64_t hook = (uintptr_t)runtime_hle_wrap_named((void *)pickup_pressed, "TOTK 1.4.3 pickup predicate");
-    uint32_t code[] = {0xaa1503e2, 0x58000070, 0xd61f0200, 0xd503201f, 0, 0};
-    memcpy(code + 4, &hook, 8); memcpy(m->base + stub, code, sizeof code);
-    uint32_t call = branch(site, stub) | 0x80000000u;
-    memcpy(m->base + site, &call, 4);
-    pickupCurrent = (void *)(m->base + 0x5e2d54);
-    pickupCategoryMethod = m->base + 0x1fd418; pickupLog = getenv("TOTK_PICKUP_LOG") && atoi(getenv("TOTK_PICKUP_LOG"));
+static void pickup_prepare(void *receiver) {
+    pickupPrepare(receiver); /* native clears the previous frame's flags before a new request can be submitted */
+    pickup_tick(receiver);
+}
+static void patch_pickup_assist(Module *m) {
+    const uint64_t pickupUpdatePointerSlot = 0x366d448;
+    static const struct { uint64_t site; uint32_t expected; } guards[] = {
+        {0x1b26550,0xfc1c0fe8},{0x1b26554,0xa9017bfd},{0x1b26558,0xa90257f6},{0x1b2655c,0xa9034ff4},
+        {0x1b26564,0x79432808},{0x1b26568,0x12805f09},{0x1b26578,0x79032808},
+        {0x1b27264,0x79432808},{0x1b27268,0x36380048},{0x1b2727c,0x32190108},
+        {0x1b27288,0x1a8103e8},{0x1b27290,0xb9010808},{0x1b27314,0x32180108},
+        {0x63307c,0xa9be7bfd},{0x6330e8,0xf9400029},
+        {0x2ae6b20,0x91006109},{0x2ae6b2c,0x9a890140},
+    };
+    if (getenv("TOTK_EXPORT_IOS") || pickupUpdatePointerSlot+8>m->size || 0x395f908>m->size) return;
+    for (unsigned i=0;i<sizeof guards/sizeof *guards;i++) {
+        uint32_t word=0;
+        if (guards[i].site+4<=m->text_end) memcpy(&word,m->base+guards[i].site,4);
+        if (word!=guards[i].expected) return;
+    }
+    uint64_t original=0; memcpy(&original,m->base+pickupUpdatePointerSlot,8);
+    if (original!=(uintptr_t)(m->base+0x1b26550)) return;
+    uint64_t stub=cheat_reserve_stub(m,64); if (stub==UINT64_MAX) return;
+    pickupPrepare=(void (*)(void *))(uintptr_t)original;
+    pickupCurrent=(void *)(m->base+0x5e2d54);pickupRequest=(void *)(m->base+0x1b27264);
+    pickupItemInfo=(void *)(m->base+0x63307c);
+    pickupItemRoot=(uintptr_t *)pickup_ptr(m->base,0x395f900);
+    /* Player-only native dispatch: every other actor jumps straight to the unmodified prepare method.
+       x16 is caller-saved; LDR/CBZ do not alter flags or any argument/SIMD register. */
+    uint32_t code[16]={0xf9400c10,0xb40000f0,0xf9411610,0xb40000b0,0xf941d610,0xb4000070,
+                       0x58000090,0xd61f0200,0x58000090,0xd61f0200,0,0,0,0,0xd503201f,0xd503201f};
+    uint64_t hook=(uintptr_t)runtime_hle_wrap_named((void *)pickup_prepare,"TOTK 1.4.3 item pickup prepare");
+    memcpy(code+10,&hook,8);memcpy(code+12,&original,8);memcpy(m->base+stub,code,sizeof code);
+    uint64_t dispatch=(uintptr_t)(m->base+stub);memcpy(m->base+pickupUpdatePointerSlot,&dispatch,8);
     runtime_pickup_available_set(1);
-    fprintf(stderr, "[pickup] 1.4.3 native pickup predicate installed at main+%#llx; default off; HID unchanged\n", (unsigned long long)site);
+    fprintf(stderr,"[pickup] 1.4.3 Player attention prepare installed; native ordinary Catch action; hold/auto default off\n");
 }
 #endif

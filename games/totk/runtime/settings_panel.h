@@ -762,9 +762,11 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   TOTKSettingRow *interval=settings_row(settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),nil,nil,
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
   interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
+  [rows addObject:settings_row(settings_text("自动拾取","Auto pickup"),nil,nil,
+   ^int{return runtime_pickup_setting(3);},^(int v){runtime_pickup_setting_set(3,v);})];
  }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限体力","无限耐力","究极手解限","快速拉弓"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw"};
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限体力","无限耐力","究极手解限","快速拉弓","无限电池"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy"};
  for(int c=0;c<CHEAT_COUNT;c++){
   if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),nil,nil,
    ^int{return runtime_cheat_enabled(c);},^(int v){runtime_cheat_set(c,v);})];

@@ -3,17 +3,23 @@
 This branch extends the existing Mac settings panel, opened with **1** or **L3 + R3**, with a **Cheats / 金手指** page.
 It targets Tears of the Kingdom **1.4.3**, build ID `277178B7DBA1B6D4`.
 
-**长按拾取 / Hold pickup** uses the game's own pickup action and target category. Hold the mapped A button continuously:
-repeat pickups continue as new eligible targets come into reach, including after walking through an area with no target.
-Weapons, bows, shields, armor, key items and special powers do not repeat. Loose arrows are supported even without a pouch
-component. The pickup-state enum is distinct from the target's DoAction enum; comparing their numeric values blocked valid
-pickups in the previous implementation. The hold now follows mapped HID A directly, without a second game-side bit gate.
-Ordinary presses retain their native behavior; repeat A is limited to the pickup action. The hold threshold is 50–300 ms
-(default 100), and the repeat interval is 20–100 ms (default 50).
-The toggle and timing choices use `pickup-assist.txt`, `pickup-hold-ms.txt` and `pickup-interval-ms.txt` beside `controls.txt`.
+**长按拾取 / Hold pickup** repeats ordinary item acquisition while mapped A stays held, including when walking to a
+new item. **自动拾取 / Auto pickup** performs the same acquisition without holding a button. Both use the native current,
+in-range eligible Catch interaction and the item's resolved PouchActorInfo category. Equipment, investigation points,
+NPC conversations, carryable rocks, key items and special powers are excluded. Only the Player's ordinary item prompt
+context is allowed, with menu/text capture and native pause checks.
+
+The former pickup-action button hook did not run for the captured ordinary-item prompt. Its component filter also
+rejected real meat and growing mushrooms, which have no PouchContent instance at the assumed offset. The replacement
+runs after the Player AttentionReceiver's per-frame prepare and submits the game's own action request. It leaves HID
+and manual button handling untouched; native item AI still handles inventory limits, pickup effects and removal.
+The native dispatcher forwards other actors directly to their original method.
+
+The hold threshold is 50–300 ms (default 100); both modes share the 20–100 ms repeat interval (default 50). Settings use
+`pickup-assist.txt`, `pickup-hold-ms.txt`, `pickup-interval-ms.txt` and `pickup-auto.txt` beside `controls.txt`.
 
 Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限体力** (health),
-**无限耐力** (green stamina), **究极手解限** (Ultrahand connections) and **快速拉弓** (faster bow charge). All new
+**无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge) and **无限电池** (Zonai energy). All new
 cheats default to off. Their requested states are saved separately as `cheat-*.txt`; a switch only becomes effective
 after its matching native instruction guards have passed. Native executable hooks are installed before code is sealed;
 changing a setting updates atomic flags and does not rewrite executable pages during play.
@@ -22,6 +28,8 @@ The player will verify the gameplay behavior. A successful build, instruction ch
 Health refills the Player's current HP from its native capacity. Green stamina blocks decreases while retaining normal
 recovery, so enabling it with an empty circle does not prevent recovery. Bow charge uses the verified 1.4.3 charge scalar
 2.5 instead of its usual 1; it does not inject button presses. These hooks explicitly require a Player component.
+Zonai energy prevents decreases while retaining native recharging and capacity clamps; it checks the EnergyGaugeMgr
+identity and does not change consumable battery items or inventory quantities.
 Ultrahand limit removal targets manual assemblies of up to 42 objects, within the native member container's verified
 64-entry backing storage. Assemblies larger than 21 are excluded from Autobuild history/blueprint recording because that
 serialization format and its fixed-size actor references retain the stock limit. This is a raised manual assembly limit,

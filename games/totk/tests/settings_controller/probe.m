@@ -67,8 +67,8 @@ int main(int argc,char **argv){@autoreleasepool{
  settings_controller_tick(pad(0),NO,YES,0);settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,0.1);CHECK(settingsOpen&&textCapture==1);
  CHECK(settingsPanel.controllerTargets.count==settingsPanel.rows.count+(settingsPanel.page==SETTINGS_PAGE_DISPLAY?settingsPanel.displayButtons.count:0));   /* the display page: its buttons after the rows */
  CHECK(runtime_pickup_setting(0)==0&&runtime_pickup_setting(1)==100&&runtime_pickup_setting(2)==50);
- [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.rows.count==3+CHEAT_COUNT);
- CHECK(settingsPanel.controllerTargets.count==3+CHEAT_COUNT&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
+ [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.rows.count==4+CHEAT_COUNT);
+ CHECK(settingsPanel.controllerTargets.count==4+CHEAT_COUNT&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
  g_settings_controller_active=YES;settingsPanel.controllerIndex=0;press(1ull<<14);CHECK(runtime_pickup_setting(0)==1);
  NSString *pickupFile=[@(argv[1]) stringByAppendingPathComponent:@"pickup-assist.txt"];
  CHECK([[NSString stringWithContentsOfFile:pickupFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"1\n"]);
@@ -78,8 +78,10 @@ int main(int argc,char **argv){@autoreleasepool{
  settingsPanel.controllerIndex=2;press(1ull<<14);CHECK(runtime_pickup_setting(2)>50);
  runtime_pickup_setting_set(0,0);CHECK(!runtime_pickup_setting(0));
  runtime_pickup_setting_set(1,100);runtime_pickup_setting_set(2,50);
+ CHECK(!runtime_pickup_setting(3));settingsPanel.controllerIndex=3;press(1ull<<14);CHECK(runtime_pickup_setting(3));
+ runtime_pickup_setting_set(3,0);CHECK(!runtime_pickup_setting(3));
  for(int c=0;c<CHEAT_COUNT;c++){
-  CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=3+c;press(1ull<<14);CHECK(runtime_cheat_enabled(c));
+  CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=4+c;press(1ull<<14);CHECK(runtime_cheat_enabled(c));
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));
   runtime_cheat_available_set(c,1);CHECK(runtime_cheat_enabled(c));runtime_cheat_set(c,0);
  }
