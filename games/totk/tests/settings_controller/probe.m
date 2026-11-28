@@ -69,17 +69,19 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(runtime_pickup_setting(0)==0&&runtime_pickup_setting(1)==100&&runtime_pickup_setting(2)==50);
  [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.rows.count==4+CHEAT_COUNT);
  CHECK(settingsPanel.controllerTargets.count==4+CHEAT_COUNT&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
- g_settings_controller_active=YES;settingsPanel.controllerIndex=0;press(1ull<<14);CHECK(runtime_pickup_setting(0)==1);
+ g_settings_controller_active=YES;settingsPanel.controllerIndex=1;press(1ull<<14);CHECK(runtime_pickup_setting(0)==1);
  NSString *pickupFile=[@(argv[1]) stringByAppendingPathComponent:@"pickup-assist.txt"];
  CHECK([[NSString stringWithContentsOfFile:pickupFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"1\n"]);
- TOTKSettingRow *holdRow=settingsPanel.rows[1];((NSSlider *)holdRow.control).intValue=200;[holdRow changed:holdRow.control];
+ TOTKSettingRow *holdRow=settingsPanel.rows[2];((NSSlider *)holdRow.control).intValue=200;[holdRow changed:holdRow.control];
  CHECK(runtime_pickup_setting(1)==200);atomic_store(&pickupValues[1],100);pickup_settings_load();CHECK(runtime_pickup_setting(1)==200);
  runtime_pickup_setting_set(1,49);runtime_pickup_setting_set(1,301);CHECK(runtime_pickup_setting(1)==200);
- settingsPanel.controllerIndex=2;press(1ull<<14);CHECK(runtime_pickup_setting(2)>50);
+ settingsPanel.controllerIndex=3;press(1ull<<14);CHECK(runtime_pickup_setting(2)>50);
  runtime_pickup_setting_set(0,0);CHECK(!runtime_pickup_setting(0));
  runtime_pickup_setting_set(1,100);runtime_pickup_setting_set(2,50);
- CHECK(!runtime_pickup_setting(3));settingsPanel.controllerIndex=3;press(1ull<<14);CHECK(runtime_pickup_setting(3));
+ CHECK(!runtime_pickup_setting(3));settingsPanel.controllerIndex=0;press(1ull<<14);CHECK(runtime_pickup_setting(3));
  runtime_pickup_setting_set(3,0);CHECK(!runtime_pickup_setting(3));
+ uint64_t dropBefore=runtime_now_ns();runtime_pickup_drop_committed();uint64_t dropAfter=runtime_now_ns();
+ CHECK(runtime_pickup_auto_resume_time()>=dropBefore+3000000000ULL&&runtime_pickup_auto_resume_time()<=dropAfter+3000000000ULL);
  for(int c=0;c<CHEAT_COUNT;c++){
   CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=4+c;press(1ull<<14);CHECK(runtime_cheat_enabled(c));
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));

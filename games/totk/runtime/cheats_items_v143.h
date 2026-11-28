@@ -2,6 +2,7 @@
    fixed stock quantities or changes to pickups, shops, upgrades and quest/event removals. All toggles are read live.
    Included after cheats_patch_v143.h, before the main module is sealed executable. */
 #include "cheats.h"
+#include "pickup_assist.h"
 #if !TARGET_OS_IPHONE
 typedef void (*CheatCountDelta)(void *, int, void *, uint32_t);
 typedef void (*CheatScalarDelta)(void *, int, uint32_t);
@@ -67,7 +68,10 @@ static void cheat_items_takeout(void *manager, uint64_t category, int index, int
     /* This exact call commits the held-material reservation list: native 0x9216c0 removes `count` at `index`.
        Its enclosing 0x20b06ec still clears both reservation lists and updates visuals. Cancel (0x20b0638)
        merely clears those lists; it never credits inventory, so a cancelled hold cannot accumulate stock. */
-    if (count > 0 && category == 5 && reason == 3 && runtime_cheat_enabled(CHEAT_ITEMS)) return;
+    if (count > 0 && category == 5 && reason == 3) {
+        runtime_pickup_drop_committed(); /* independent of the infinite-items switch, including its no-debit path */
+        if (runtime_cheat_enabled(CHEAT_ITEMS)) return;
+    }
     cheatItemsRemoveIndex(manager, category, index, count, flags, reason, profile);
 }
 static int cheat_items_guards(Module *m, const uint64_t *sites, const uint32_t *expected, unsigned count) {

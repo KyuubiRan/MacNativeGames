@@ -54,6 +54,9 @@ static void pickup_tick(void *receiver) {
         (pickup_word((void *)actor, 0x5ac) & 0x40) || (pickup_half(receiver, 0x194) & 0x80) ||
         pickup_word((void *)player,0x118c)!=2) return; /* native ordinary-item prompt, not carry/ability context */
     uint64_t now = runtime_now_ns(), since = runtime_pickup_hold_started();
+    /* Do not let either assist path immediately undo a held-material drop while auto mode is enabled.
+       Manual native A presses remain untouched. Each committed release restarts the three-second window. */
+    if (automatic && now<runtime_pickup_auto_resume_time()) return;
     if (!automatic && since != pickupLastSince) { pickupLastSince = since; pickupLastRepeat = 0; }
     int interval = runtime_pickup_setting(2);
     if (automatic) {

@@ -8,10 +8,11 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "../../runtime/runtime.h"
-static uint64_t now,heldSince;
+static uint64_t now,heldSince,autoResume;
 static int settings[]={1,100,50,0},gameInput=1,available;
 uint64_t runtime_now_ns(void){return now;}
 uint64_t runtime_pickup_hold_started(void){return heldSince;}
+uint64_t runtime_pickup_auto_resume_time(void){return autoResume;}
 int runtime_pickup_setting(int i){return settings[i];}
 int runtime_gamepad_game_input(void){return gameInput;}
 void runtime_pickup_available_set(int v){available=v;}
@@ -62,6 +63,13 @@ int main(int argc,char**argv){
  /* Auto pickup requires no button/hold and continues after walking into a new eligible prompt. */
  settings[0]=0;settings[3]=1;heldSince=0;now+=50000000;EXPECT(1);consume(receiver);now+=49999999;EXPECT(0);now++;EXPECT(1);consume(receiver);
  slot=NULL;now+=50000000;EXPECT(0);slot=client;EXPECT(1);consume(receiver);
+ /* Held-material release pauses auto mode, including a still-held A when both modes are on. At exactly three
+    seconds it resumes; a second release extends the pause. Hold-only mode still requires its explicit A hold. */
+ settings[0]=1;heldSince=now-1000000000;autoResume=now+3000000000ULL;
+ now+=50000000;EXPECT(0);now=autoResume-1;EXPECT(0);now++;EXPECT(1);
+ autoResume=now+3000000000ULL;now+=1000000000;autoResume=now+3000000000ULL;
+ now=autoResume-1;EXPECT(0);now++;EXPECT(1);
+ autoResume=now+3000000000ULL;settings[3]=0;now+=50000000;EXPECT(1);autoResume=0;settings[3]=1;settings[0]=0;heldSince=0;
  /* Captured weapon/bow/shield8, investigation10, NPC1 and carryable rock4 must not even look up item stock. */
  const unsigned excludedActions[]={8,10,1,4,0,11,64,UINT32_MAX};
  for(unsigned i=0;i<sizeof excludedActions/sizeof *excludedActions;i++){word(client,0x34,excludedActions[i]);unsigned before=lookups;now+=50000000;EXPECT(0);CHECK(lookups==before);}

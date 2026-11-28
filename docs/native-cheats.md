@@ -23,10 +23,14 @@ SpecialParts, so both pickup modes include capsules as well as ordinary Material
 
 The hold threshold is 50–300 ms (default 100); both modes share the 20–100 ms repeat interval (default 50). Settings use
 `pickup-assist.txt`, `pickup-hold-ms.txt`, `pickup-interval-ms.txt` and `pickup-auto.txt` beside `controls.txt`.
+Auto pickup appears above hold pickup. Committing a held-material release pauses auto mode for three seconds; another
+release restarts that window. The same pause prevents hold assistance from immediately undoing that drop when both
+modes are enabled. Native manual A presses and hold-only mode remain usable. Canceling a hold does not start the pause,
+and it works with infinite items either enabled or disabled.
 
 Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限生命** (health),
 **无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge), **无限电池** (Zonai energy), and
-**无限左纳乌装置持续时间** (Zonai device duration). All new
+**无限左纳乌装置持续时间** (Zonai device duration) and **无限 Buff** (timed food/elixir effects). All new
 cheats default to off. Their requested states are saved separately as `cheat-*.txt`; a switch only becomes effective
 after its matching native instruction guards have passed. Native executable hooks are installed before code is sealed;
 changing a setting updates atomic flags and does not rewrite executable pages during play.
@@ -41,6 +45,9 @@ Device duration freezes the native SpecialParts use-time damage, including the w
 normal energy consumption, hit damage, distance unloading, explicit deletion and one-shot behavior such as explosions
 or cooking. It does not refill already-used device lifetime. Disabling the switch resumes normal time consumption.
 The health rename retains `cheat-health.txt`, so existing saved settings keep working.
+Buff freeze pauses the Player's active food/elixir effect countdown before the native expiry check. Closing the switch
+resumes from its current remaining time. Eating another food or elixir can still replace the effect, and no expired
+effect is restored. NPC and unrelated timers retain their normal behavior. The switch uses `cheat-buff-time.txt`.
 Ultrahand limit removal targets manual assemblies of up to 42 objects, within the native member container's verified
 64-entry backing storage. Assemblies larger than 21 are excluded from Autobuild history/blueprint recording because that
 serialization format and its fixed-size actor references retain the stock limit. This is a raised manual assembly limit,

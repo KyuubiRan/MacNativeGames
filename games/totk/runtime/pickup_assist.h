@@ -7,6 +7,8 @@ void runtime_pickup_available_set(int available);
 int runtime_pickup_setting(int index);                 /* 0 hold enabled, 1 hold ms, 2 interval ms, 3 auto enabled */
 void runtime_pickup_setting_set(int index, int value);
 uint64_t runtime_pickup_hold_started(void);            /* monotonic ns, zero after release/capture */
+void runtime_pickup_drop_committed(void);              /* held-material release: auto pickup pauses for 3 seconds */
+uint64_t runtime_pickup_auto_resume_time(void);
 
 /* PouchContentParam::Category, verified against 1.4.3's enum table at main+0x3663d88.
    Key items and special powers may open events; they are deliberately left to a manual press. */
