@@ -41,6 +41,9 @@ int main(int argc,char **argv){assert(argc==2);int fd=open(argv[1],O_RDONLY);ass
  category("SpecialParts");int before=forwards;cheat_items_remove(0,(void *)456,1,1,2,0);assert(forwards==before);
  const char *blocked[]={"Weapon","Bow","Arrow","Shield","Armor","KeyItem","Food","Unknown"};for(unsigned i=0;i<sizeof blocked/sizeof *blocked;i++){category(blocked[i]);cheat_items_remove(0,(void *)456,1,1,2,0);}assert(forwards==before+8);
  category("Material");wanted[CHEAT_ITEMS]=0;before=forwards;cheat_items_remove((void *)12,(void *)456,3,4,11,5);assert(forwards==before+1&&seen[0]==12&&seen[1]==456&&seen[2]==3&&seen[3]==4&&seen[4]==11&&seen[5]==5);
- before=forwards;cheat_items_takeout((void *)12,5,9,3,4,3,7);assert(drops==1&&forwards==before+1&&seen[0]==12&&seen[1]==5&&seen[2]==9&&seen[3]==3&&seen[4]==4&&seen[5]==3&&seen[6]==7);
- wanted[CHEAT_ITEMS]=1;before=forwards;cheat_items_takeout(0,5,9,1,0,3,0);assert(drops==2&&forwards==before);cheat_items_takeout(0,7,9,1,0,3,0);cheat_items_takeout(0,5,9,1,0,5,0);cheat_items_takeout(0,5,9,0,0,3,0);assert(drops==2&&forwards==before+3);
+ before=forwards;cheat_items_takeout((void *)12,5,9,3,4,3,7);assert(drops==0&&forwards==before+1&&seen[0]==12&&seen[1]==5&&seen[2]==9&&seen[3]==3&&seen[4]==4&&seen[5]==3&&seen[6]==7);
+ wanted[CHEAT_ITEMS]=1;before=forwards;cheat_items_takeout(0,5,9,1,0,3,0);assert(drops==0&&forwards==before);cheat_items_takeout(0,7,9,1,0,3,0);cheat_items_takeout(0,5,9,1,0,5,0);cheat_items_takeout(0,5,9,0,0,3,0);assert(drops==0&&forwards==before+3);
+ cheat_items_held_release(0,(void*)456,1,0,3,0);assert(drops==1&&forwards==before+3);
+ wanted[CHEAT_ITEMS]=0;cheat_items_held_release(0,(void*)456,1,0,3,0);assert(drops==2&&forwards==before+4);
+ cheat_items_held_release(0,(void*)456,0,0,3,0);cheat_items_held_release(0,(void*)456,1,0,5,0);assert(drops==2);
  puts("pass: 14 exact original callsite guards; mismatched group disabled; toggles/off forwarding; negative-only debits; last-item slot preservation; real category/reason filters; guarded takeout commit; purchases/sales/upgrades/events preserved");munmap(image,st.st_size);return 0;}

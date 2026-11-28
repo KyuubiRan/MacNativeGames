@@ -27,6 +27,9 @@ Auto pickup appears above hold pickup. Committing a held-material release pauses
 release restarts that window. The same pause prevents hold assistance from immediately undoing that drop when both
 modes are enabled. Native manual A presses and hold-only mode remain usable. Canceling a hold does not start the pause,
 and it works with infinite items either enabled or disabled.
+The pause starts in the physical A-place loop (`20b07fc` -> `20b0854`, one named removal per held item), which was
+observed five times in a live five-item release. The separate index-based reservation commit did not run in that
+release and no longer starts this pause. Native loop fixtures cover all held counts from one through five.
 
 Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限生命** (health),
 **无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge), **无限电池** (Zonai energy), and
