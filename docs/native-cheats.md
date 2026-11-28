@@ -35,7 +35,7 @@ execute the standalone loop and both inline paths, with all held counts from one
 
 Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限生命** (health),
 **无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge), **无限电池** (Zonai energy), and
-**无限左纳乌装置持续时间** (Zonai device duration) and **无限 Buff** (timed food/elixir effects). All new
+**无限左纳乌装置持续时间** (Zonai device duration), **无限 Buff** (timed food/elixir effects), and **蓝图无消耗** (free Autobuild). All new
 cheats default to off. Their requested states are saved separately as `cheat-*.txt`; a switch only becomes effective
 after its matching native instruction guards have passed. Native executable hooks are installed before code is sealed;
 changing a setting updates atomic flags and does not rewrite executable pages during play.
@@ -53,6 +53,11 @@ The health rename retains `cheat-health.txt`, so existing saved settings keep wo
 Buff freeze pauses the Player's active food/elixir effect countdown before the native expiry check. Closing the switch
 resumes from its current remaining time. Eating another food or elixir can still replace the effect, and no expired
 effect is restored. NPC and unrelated timers retain their normal behavior. The switch uses `cheat-buff-time.txt`.
+Free Autobuild sets its missing-part cost to zero for both UI total paths and the builder's actual per-part budget
+check, allowing generation with zero Zonaite. It separately bypasses the verified AutoBuilder debit while enabled.
+Disabling the switch restores the original cost loads and debit. Nearby physical parts, placement checks and actor
+creation retain native behavior; no inventory is granted and other Zonaite purchases remain normal. The switch uses
+`cheat-autobuild-free.txt`.
 Ultrahand limit removal targets manual assemblies of up to 42 objects, within the native member container's verified
 64-entry backing storage. Assemblies larger than 21 are excluded from Autobuild history/blueprint recording because that
 serialization format and its fixed-size actor references retain the stock limit. This is a raised manual assembly limit,
