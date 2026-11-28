@@ -33,6 +33,16 @@ static unsigned pickup_category(void *target) {
     for (unsigned i=0;i<sizeof names/sizeof *names;i++) if (!strcmp(category,names[i])) return i;
     return UINT32_MAX;
 }
+static int pickup_target_allowed(void *target) {
+    unsigned category=pickup_category(target);
+    if (pickup_category_allowed(category)) return 1;
+    if (category!=8) return 0;
+    /* Poes are stockable KeyItems, not equipment or an event interaction. These exact IDs cover
+       Poe / Large Poe / Grand Poe (1/5/20). Do not broaden this exception to other key items. */
+    const char *name=(const char *)pickup_ptr(target,0x18);
+    return name && (!strcmp(name,"MinusRupee_00") || !strcmp(name,"MinusRupee_01") ||
+                    !strcmp(name,"MinusRupee_02"));
+}
 static void pickup_tick(void *receiver) {
     uintptr_t actor = pickup_ptr(receiver, 0x18);
     uintptr_t components = actor ? pickup_ptr((void *)actor, 0x228) : 0;
@@ -58,7 +68,7 @@ static void pickup_tick(void *receiver) {
     if (pickup_word((void *)client,0x34)!=9) return;
     uintptr_t target=pickup_ptr((void *)client,8);
     if (!target || !(pickup_word((void *)target,0x5a8)&0x10) ||
-        !pickup_category_allowed(pickup_category((void *)target))) return;
+        !pickup_target_allowed((void *)target)) return;
     atomic_fetch_add_explicit(&pickupEligible, 1, memory_order_relaxed);
     /* Original +0x1b27264 performs the ActorLink/event bookkeeping. The game's item actor still decides whether
        acquisition succeeds and handles inventory limits, pickup effects and actor removal through its normal AI. */

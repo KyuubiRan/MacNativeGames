@@ -84,6 +84,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_actions_v143.h"
 #include "cheats_ultrahand_v143.h"
 #include "cheats_energy_v143.h"
+#include "cheats_devices_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
  * explicit time-factor path still constructs {factor / 30, factor} every
@@ -1873,7 +1874,7 @@ void runtime_game_patches(Module *m) {
     if (strcmp(m->name, "main")) runtime_fail("1.4.3 game patches expect main");
 #if !TARGET_OS_IPHONE
     patch_pickup_assist(m);
-    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);}
+    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);}
 #endif
     patch_realtime(m);
     patch_output_res(m);

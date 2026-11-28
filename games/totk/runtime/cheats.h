@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdatomic.h>
-enum { CHEAT_DURABILITY, CHEAT_FOOD, CHEAT_ARROWS, CHEAT_ITEMS, CHEAT_STEALTH, CHEAT_TEMPERATURE, CHEAT_HEALTH, CHEAT_STAMINA, CHEAT_ULTRAHAND, CHEAT_FAST_BOW, CHEAT_ENERGY, CHEAT_COUNT };
+enum { CHEAT_DURABILITY, CHEAT_FOOD, CHEAT_ARROWS, CHEAT_ITEMS, CHEAT_STEALTH, CHEAT_TEMPERATURE, CHEAT_HEALTH, CHEAT_STAMINA, CHEAT_ULTRAHAND, CHEAT_FAST_BOW, CHEAT_ENERGY, CHEAT_DEVICE_LIFETIME, CHEAT_COUNT };
 int runtime_cheat_available(int index);
 void runtime_cheat_available_set(int index, int available);
 int runtime_cheat_enabled(int index);

@@ -6,7 +6,9 @@ It targets Tears of the Kingdom **1.4.3**, build ID `277178B7DBA1B6D4`.
 **长按拾取 / Hold pickup** repeats ordinary item acquisition while mapped A stays held, including when walking to a
 new item. **自动拾取 / Auto pickup** performs the same acquisition without holding a button. Both use the native current,
 in-range eligible Catch interaction and the item's resolved PouchActorInfo category. Equipment, investigation points,
-NPC conversations, carryable rocks, key items and special powers are excluded. Only the Player's ordinary item prompt
+NPC conversations, carryable rocks, key items and special powers are excluded, with an explicit exception for the
+three stockable Poe actors (`MinusRupee_00/01/02`: 魄／大魄／特大魄), which the game categorizes as KeyItem despite using
+the ordinary Catch interaction. Only the Player's ordinary item prompt
 context is allowed, with menu/text capture and native pause checks.
 
 The former pickup-action button hook did not run for the captured ordinary-item prompt. Its component filter also
@@ -22,8 +24,9 @@ SpecialParts, so both pickup modes include capsules as well as ordinary Material
 The hold threshold is 50–300 ms (default 100); both modes share the 20–100 ms repeat interval (default 50). Settings use
 `pickup-assist.txt`, `pickup-hold-ms.txt`, `pickup-interval-ms.txt` and `pickup-auto.txt` beside `controls.txt`.
 
-Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限体力** (health),
-**无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge) and **无限电池** (Zonai energy). All new
+Other switches include infinite durability, food, arrows and items, stealth, temperature protection, **无限生命** (health),
+**无限耐力** (green stamina), **究极手解限** (Ultrahand connections), **快速拉弓** (faster bow charge), **无限电池** (Zonai energy), and
+**无限左纳乌装置持续时间** (Zonai device duration). All new
 cheats default to off. Their requested states are saved separately as `cheat-*.txt`; a switch only becomes effective
 after its matching native instruction guards have passed. Native executable hooks are installed before code is sealed;
 changing a setting updates atomic flags and does not rewrite executable pages during play.
@@ -34,6 +37,10 @@ recovery, so enabling it with an empty circle does not prevent recovery. Bow cha
 2.5 instead of its usual 1; it does not inject button presses. These hooks explicitly require a Player component.
 Zonai energy prevents decreases while retaining native recharging and capacity clamps; it checks the EnergyGaugeMgr
 identity and does not change consumable battery items or inventory quantities.
+Device duration freezes the native SpecialParts use-time damage, including the wing's deferred age catch-up. It retains
+normal energy consumption, hit damage, distance unloading, explicit deletion and one-shot behavior such as explosions
+or cooking. It does not refill already-used device lifetime. Disabling the switch resumes normal time consumption.
+The health rename retains `cheat-health.txt`, so existing saved settings keep working.
 Ultrahand limit removal targets manual assemblies of up to 42 objects, within the native member container's verified
 64-entry backing storage. Assemblies larger than 21 are excluded from Autobuild history/blueprint recording because that
 serialization format and its fixed-size actor references retain the stock limit. This is a raised manual assembly limit,

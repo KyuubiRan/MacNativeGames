@@ -71,6 +71,15 @@ int main(int argc,char**argv){
  const char*allowed[]={"Material","Food","Arrow","SpecialParts","Rupee","Grain"};
  for(unsigned i=0;i<sizeof allowed/sizeof *allowed;i++){itemCategory=allowed[i];now+=50000000;EXPECT(1);consume(receiver);}
  itemCategory="Material";word(target,0x5a8,0);word(nextTarget,0x5a8,0);now+=50000000;EXPECT(0);word(nextTarget,0x5a8,0x32);
+ /* Live Large Poe: Catch9, client flags203, actor flags10, KeyItem, no PouchContent. All three exact IDs are allowed,
+    while similarly named/other KeyItems and mismatched equipment categories remain manual. */
+ itemCategory="KeyItem";word(client,0x20,0x203);word(nextTarget,0x5a8,0x10);
+ const char *poes[]={"MinusRupee_00","MinusRupee_01","MinusRupee_02"};
+ for(unsigned i=0;i<sizeof poes/sizeof *poes;i++){pointer(nextTarget,0x18,(void*)poes[i]);now+=50000000;EXPECT(1);}
+ const char *notPoes[]={"MinusRupee_03","MinusRupee_001","MinusRupee_01_Bundle","Obj_DefeatHonor_00",NULL};
+ for(unsigned i=0;i<sizeof notPoes/sizeof *notPoes;i++){pointer(nextTarget,0x18,(void*)notPoes[i]);now+=50000000;EXPECT(0);}
+ pointer(nextTarget,0x18,(void*)poes[0]);itemCategory="Weapon";now+=50000000;EXPECT(0);
+ pointer(nextTarget,0x18,NULL);itemCategory="Material";word(nextTarget,0x5a8,0x32);
  word(client,0x20,0x232);EXPECT(0);word(client,0x20,0x233);pointer(client,8,NULL);EXPECT(0);pointer(client,8,nextTarget);
  promptState=6;EXPECT(0);promptState=2;
  gameInput=0;EXPECT(0);gameInput=1;word(actor,0x5ac,0x40);EXPECT(0);word(actor,0x5ac,0);settings[3]=0;EXPECT(0);
