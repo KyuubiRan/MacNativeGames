@@ -8,6 +8,7 @@ static void *(*pickupCurrent)(void *, void *, int, int);
 static void (*pickupRequest)(void *, unsigned, void *);
 static void *(*pickupItemInfo)(void *, const void *);
 static uintptr_t *pickupItemRoot;
+static uintptr_t *pickupInventoryRoot;
 static uint64_t pickupLastSince, pickupLastRepeat;
 static _Atomic uint64_t pickupTicks, pickupEligible, pickupRequests;
 static uintptr_t pickup_ptr(const void *base, size_t offset) {
@@ -53,6 +54,11 @@ static void pickup_tick(void *receiver) {
     if ((!automatic && !hold) || !runtime_gamepad_game_input() ||
         (pickup_word((void *)actor, 0x5ac) & 0x40) || (pickup_half(receiver, 0x194) & 0x80) ||
         pickup_word((void *)player,0x118c)!=2) return; /* native ordinary-item prompt, not carry/ability context */
+    /* Items can become Catch targets during placement before the Put debit finishes. Do not submit a request
+       while either native held-material list is still non-empty, even if the prompt already became Catch.
+       Holding/cancelling alone does not start or refresh the three-second deadline. */
+    uintptr_t inventory=pickupInventoryRoot?*pickupInventoryRoot:0;
+    if (inventory && (pickup_word((void *)inventory,0x1ad8)||pickup_word((void *)inventory,0x1ce8))) return;
     uint64_t now = runtime_now_ns(), since = runtime_pickup_hold_started();
     /* Do not let either assist path immediately undo a held-material drop while auto mode is enabled.
        Manual native A presses remain untouched. Each committed release restarts the three-second window. */
@@ -101,8 +107,10 @@ static void patch_pickup_assist(Module *m) {
         {0x1b27288,0x1a8103e8},{0x1b27290,0xb9010808},{0x1b27314,0x32180108},
         {0x63307c,0xa9be7bfd},{0x6330e8,0xf9400029},
         {0x2ae6b20,0x91006109},{0x2ae6b2c,0x9a890140},
+        {0x1b276e4,0xd000fac8},{0x1b276e8,0x9119e108}, /* native PouchMgr singleton main+0x3a81678 */
+        {0x20b066c,0xb95ada68},{0x20b06b0,0xb95cea68}, /* the two held-material list counters */
     };
-    if (getenv("TOTK_EXPORT_IOS") || 0x395f908>m->size) return;
+    if (getenv("TOTK_EXPORT_IOS") || 0x3a81680>m->size) return;
     for (unsigned i=0;i<sizeof guards/sizeof *guards;i++) {
         uint32_t word=0;
         if (guards[i].site+4<=m->text_end) memcpy(&word,m->base+guards[i].site,4);
@@ -112,6 +120,7 @@ static void patch_pickup_assist(Module *m) {
     pickupCurrent=(void *)(m->base+0x5e2d54);pickupRequest=(void *)(m->base+0x1b27264);
     pickupItemInfo=(void *)(m->base+0x63307c);
     pickupItemRoot=(uintptr_t *)pickup_ptr(m->base,0x395f900);
+    pickupInventoryRoot=(uintptr_t *)(m->base+0x3a81678);
     if (!cheat_hook_call(m,pickupSites[0],0x9401b47f,(void *)pickup_player_update,NULL,0)) return;
     runtime_pickup_available_set(1);
     fprintf(stderr,"[pickup] 1.4.3 Player simulation interaction update installed; native ordinary Catch action; hold/auto default off\n");

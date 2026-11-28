@@ -26,7 +26,7 @@ static void pointer(void*b,size_t o,void*p){memcpy((char*)b+o,&p,8);}
 static void word(void*b,size_t o,unsigned n){memcpy((char*)b+o,&n,4);}
 static void half(void*b,size_t o,uint16_t n){memcpy((char*)b+o,&n,2);}
 static void *slot,*expectedReceiver,*expectedTarget;
-static unsigned char row[0x88],root[0x68];static uintptr_t rootPointer;
+static unsigned char row[0x88],root[0x68],inventory[0x1cf0];static uintptr_t rootPointer,inventoryPointer;
 static const char *itemCategory="Material";
 static void *current(void*r,void*p,int a,int b){CHECK(r==expectedReceiver&&!p&&a==-1&&b==-1);return &slot;}
 static void *info(void*t,const void*n){lookups++;CHECK(t==(void*)123);CHECK(n==(char*)expectedTarget+0x18);pointer(row,0x80,(void*)itemCategory);return row;}
@@ -47,6 +47,7 @@ int main(int argc,char**argv){
  word(m.base,0x4b3274,0x58000050);word(m.base,0x4b3278,0xd61f0200);pointer(m.base,0x4b327c,(void*)update);
  sys_icache_invalidate(m.base,m.size);pthread_jit_write_protect_np(1);
  pickupCurrent=current;pickupRequest=request;pickupItemInfo=info;rootPointer=(uintptr_t)root;pointer(root,0x60,(void*)123);pickupItemRoot=&rootPointer;
+ inventoryPointer=(uintptr_t)inventory;pickupInventoryRoot=&inventoryPointer;
  unsigned char player[0x1190]={0},actor[0x5b0]={0},components[0x3b0]={0},receiver[0x198]={0},target[0x5b0]={0},nextTarget[0x5b0]={0},client[0x38]={0};
  pointer(player,0x18,actor);pointer(actor,0x228,components);pointer(components,0x3a8,player);pointer(components,0x128,receiver);pointer(receiver,0x18,actor);word(player,0x118c,0);
  pointer(client,8,target);word(client,0x20,0x233);word(client,0x34,9);word(target,0x5a8,0x32);word(nextTarget,0x5a8,0x32);slot=client;
@@ -63,6 +64,13 @@ int main(int argc,char**argv){
  /* Auto pickup requires no button/hold and continues after walking into a new eligible prompt. */
  settings[0]=0;settings[3]=1;heldSince=0;now+=50000000;EXPECT(1);consume(receiver);now+=49999999;EXPECT(0);now++;EXPECT(1);consume(receiver);
  slot=NULL;now+=50000000;EXPECT(0);slot=client;EXPECT(1);consume(receiver);
+ /* The native prompt can already be Catch while the held actors still exist. Do not queue an assisted request
+    before their Put callback reaches the cooldown. Neither held list may be active; no pause is started by carrying. */
+ for(unsigned count=1;count<=5;count++){
+  word(inventory,0x1ad8,count);now+=10000000000ULL;EXPECT(0);CHECK(autoResume==0);
+  word(inventory,0x1ad8,0);word(inventory,0x1ce8,count);now+=10000000000ULL;EXPECT(0);CHECK(autoResume==0);
+  word(inventory,0x1ce8,0);EXPECT(1);
+ }
  /* Held-material release pauses auto mode, including a still-held A when both modes are on. At exactly three
     seconds it resumes; a second release extends the pause. Hold-only mode still requires its explicit A hold. */
  settings[0]=1;heldSince=now-1000000000;autoResume=now+3000000000ULL;

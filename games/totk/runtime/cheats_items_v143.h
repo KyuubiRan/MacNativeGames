@@ -59,16 +59,16 @@ static int cheat_items_preserve_named(int category, uint64_t reason) {
            (reason == 2 || reason == 3 || reason == 11);
 }
 static void cheat_items_remove(void *manager, const void *name, int count, int flags, uint64_t reason, int update) {
-    if (count > 0 && runtime_cheat_enabled(CHEAT_ITEMS) && (reason == 2 || reason == 3 || reason == 11) &&
-        cheat_items_preserve_named(cheat_items_named_category(name), reason)) return;
+    if (count > 0 && (reason == 2 || reason == 3 || reason == 11)) {
+        int infinite=runtime_cheat_enabled(CHEAT_ITEMS);
+        int category=(reason==3||infinite)?cheat_items_named_category(name):-1;
+        /* Put=3 is the native release operation, including copies inlined into the pouch update.
+           The standalone +0x20b07fc function is not the only route. Use=2, Fuse=11, selling and event
+           removals must not start this window. Do this before the infinite-items no-debit return. */
+        if (reason==3 && (category==5||category==7)) runtime_pickup_drop_committed();
+        if (cheat_items_preserve_named(category,reason)) return;
+    }
     cheatItemsRemoveName(manager, name, count, flags, reason, update);
-}
-static void cheat_items_held_release(void *manager, const void *name, int count, int flags, uint64_t reason, int update) {
-    /* Actual Player A-place path: +0x20b07fc walks the held actors by name, calling +0x20b0854 once per item.
-       Live five-item release called this site five times and +0x20b0740 zero times. Mark release independently of
-       the inventory cheat, before its optional no-debit return. Merely selecting/holding materials never gets here. */
-    if (count>0 && reason==3) runtime_pickup_drop_committed();
-    cheat_items_remove(manager,name,count,flags,reason,update);
 }
 static void cheat_items_takeout(void *manager, uint64_t category, int index, int count, int flags,
                                 uint64_t reason, int profile) {
@@ -127,16 +127,17 @@ static void cheats_items_install(Module *m) {
                                  0x940eff6f, 0x97ffabc0, 0x9460079e, 0x94600745, 0x97ee915a, 0x97a1c3e0};
     const uint32_t materialCount[] = {0x910093e4}; /* add x4, sp, #0x24 */
     const uint32_t capsuleCount[] = {0x910083e4};  /* add x4, sp, #0x20 */
-    const uint64_t heldReleaseSites[]={0x20b080c,0x20b0828,0x20b0838,0x20b0844,0x20b0858,0x20b0860,0x20b0870};
-    const uint32_t heldReleaseWords[]={0xf94d6814,0xd1014281,0x52800022,0x52800064,0xf9400694,0xeb15003f,0x97a1ced2};
+    const uint64_t heldReleaseSites[]={0x20b080c,0x20b0828,0x20b0838,0x20b0844,0x20b0858,0x20b0860,0x20b0870,
+                                      0x8998c8,0x899a2c,0x1cdb990};
+    const uint32_t heldReleaseWords[]={0xf94d6814,0xd1014281,0x52800022,0x52800064,0xf9400694,0xeb15003f,0x97a1ced2,
+                                      0x52800064,0x52800064,0x52800064};
     if (cheat_items_guards(m, itemSites, itemWords, sizeof itemSites / sizeof *itemSites)&&
         cheat_items_guards(m,heldReleaseSites,heldReleaseWords,sizeof heldReleaseSites/sizeof *heldReleaseSites)) {
         int ok = cheat_hook_call(m, itemSites[0], itemWords[0], (void *)cheat_material_delta, materialCount, 1);
         ok &= cheat_hook_call(m, itemSites[1], itemWords[1], (void *)cheat_material_scalar, NULL, 0);
         ok &= cheat_hook_call(m, itemSites[2], itemWords[2], (void *)cheat_material_delta, capsuleCount, 1);
         for (unsigned i = 3; i < 10; i++)
-            ok &= cheat_hook_call(m, itemSites[i], itemWords[i],
-                i==6?(void *)cheat_items_held_release:(void *)cheat_items_remove, NULL, 0);
+            ok &= cheat_hook_call(m, itemSites[i], itemWords[i],(void *)cheat_items_remove, NULL, 0);
         ok &= cheat_hook_call(m, itemSites[10], itemWords[10], (void *)cheat_items_takeout, NULL, 0);
         runtime_cheat_available_set(CHEAT_ITEMS, ok);
     }

@@ -10,5 +10,6 @@ source=pathlib.Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory(prefix='totk-pickup-') as work:
     for name in ('native','drop'):
         binary=pathlib.Path(work)/name
-        subprocess.run(['xcrun','clang','-std=c11','-O1','-Wall','-Wextra','-Werror',str(source/(name+'.c')),'-o',str(binary)],check=True)
+        extra=[str(source/'drop_fixtures.S')] if name=='drop' else []
+        subprocess.run(['xcrun','clang','-std=c11','-O1','-Wall','-Wextra','-Werror',str(source/(name+'.c')),*extra,'-o',str(binary)],check=True)
         subprocess.run([str(binary),str(a.main_image.resolve(strict=True))],check=True,timeout=30)
