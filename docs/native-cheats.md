@@ -11,9 +11,13 @@ context is allowed, with menu/text capture and native pause checks.
 
 The former pickup-action button hook did not run for the captured ordinary-item prompt. Its component filter also
 rejected real meat and growing mushrooms, which have no PouchContent instance at the assumed offset. The replacement
-runs after the Player AttentionReceiver's per-frame prepare and submits the game's own action request. It leaves HID
-and manual button handling untouched; native item AI still handles inventory limits, pickup effects and removal.
-The native dispatcher forwards other actors directly to their original method.
+runs after the PlayerComponent interaction-context update, via the direct call in the Actor simulation update, and
+submits the game's own action request. The intervening AttentionReceiver vtable implementation ran only twice in a
+live session while the Actor frame stamp continued advancing; its fixture had incorrectly treated the lifecycle
+callback as a frame update. It is no longer patched. The new call site was observed on a live Actor update stack.
+The original Player update always executes first. HID and manual buttons remain unchanged; native item AI still handles
+inventory limits, pickup effects and removal. Captured flame-emitter, fan and portable-pot capsules use Catch9 and
+SpecialParts, so both pickup modes include capsules as well as ordinary Material/Food drops.
 
 The hold threshold is 50–300 ms (default 100); both modes share the 20–100 ms repeat interval (default 50). Settings use
 `pickup-assist.txt`, `pickup-hold-ms.txt`, `pickup-interval-ms.txt` and `pickup-auto.txt` beside `controls.txt`.

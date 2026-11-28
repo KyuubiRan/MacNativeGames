@@ -1,9 +1,9 @@
-/* 1.4.3 ordinary item pickup. Run in the Player AttentionReceiver's normal per-frame prepare phase, then
+/* 1.4.3 ordinary item pickup. Run after PlayerComponent refreshes its interaction context each simulation frame, then
    submit the same native action request as ExecutePlayerCommonDo. No global A repeats or inventory grants.
    Included after cheats_patch_v143.h, before the module's text/data permissions are sealed. */
 #include "pickup_assist.h"
 #if !TARGET_OS_IPHONE
-static void (*pickupPrepare)(void *);
+static void (*pickupPlayerUpdate)(void *);
 static void *(*pickupCurrent)(void *, void *, int, int);
 static void (*pickupRequest)(void *, unsigned, void *);
 static void *(*pickupItemInfo)(void *, const void *);
@@ -66,41 +66,41 @@ static void pickup_tick(void *receiver) {
     pickupLastRepeat=now;
     atomic_fetch_add_explicit(&pickupRequests, 1, memory_order_relaxed);
 }
-static void pickup_prepare(void *receiver) {
-    pickupPrepare(receiver); /* native clears the previous frame's flags before a new request can be submitted */
-    pickup_tick(receiver);
+static void pickup_player_update(void *player) {
+    pickupPlayerUpdate(player); /* refreshes +0x118c and the native prompt before we inspect it */
+    uintptr_t actor = pickup_ptr(player,0x18);
+    uintptr_t components = actor ? pickup_ptr((void *)actor,0x228) : 0;
+    uintptr_t receiver = components ? pickup_ptr((void *)components,0x128) : 0;
+    if (receiver && pickup_ptr((void *)components,0x3a8)==(uintptr_t)player)
+        pickup_tick((void *)receiver);
 }
 static void patch_pickup_assist(Module *m) {
-    const uint64_t pickupUpdatePointerSlot = 0x366d448;
+    const uint64_t pickupSites[] = {0x446078};
     static const struct { uint64_t site; uint32_t expected; } guards[] = {
-        {0x1b26550,0xfc1c0fe8},{0x1b26554,0xa9017bfd},{0x1b26558,0xa90257f6},{0x1b2655c,0xa9034ff4},
-        {0x1b26564,0x79432808},{0x1b26568,0x12805f09},{0x1b26578,0x79032808},
+        /* Actor calc (frame-stamped at +0x5b4) -> PlayerComponent calc -> interaction context update.
+           A live stack reached Player calc on both sides of this call; unlike the AttentionReceiver lifecycle slot,
+           this direct call runs continuously. Keep the original update and its ordering intact. */
+        {0x41bb64,0xf94002a8},{0x41bb68,0xb9415516},{0x41bb6c,0xb945b408},
+        {0x41dc60,0x9400a0f1},{0x446074,0xaa1303e0},{0x446078,0x9401b47f},{0x44607c,0xaa1303e0},
+        {0x4b3274,0xfc190fe8},{0x4b3298,0xf9400c14},{0x4b329c,0x52823188},
+        {0x4b32a4,0xf828681f},{0x4b32c4,0x9404bea4},{0x4b3614,0x910a03ff},
         {0x1b27264,0x79432808},{0x1b27268,0x36380048},{0x1b2727c,0x32190108},
         {0x1b27288,0x1a8103e8},{0x1b27290,0xb9010808},{0x1b27314,0x32180108},
         {0x63307c,0xa9be7bfd},{0x6330e8,0xf9400029},
         {0x2ae6b20,0x91006109},{0x2ae6b2c,0x9a890140},
     };
-    if (getenv("TOTK_EXPORT_IOS") || pickupUpdatePointerSlot+8>m->size || 0x395f908>m->size) return;
+    if (getenv("TOTK_EXPORT_IOS") || 0x395f908>m->size) return;
     for (unsigned i=0;i<sizeof guards/sizeof *guards;i++) {
         uint32_t word=0;
         if (guards[i].site+4<=m->text_end) memcpy(&word,m->base+guards[i].site,4);
         if (word!=guards[i].expected) return;
     }
-    uint64_t original=0; memcpy(&original,m->base+pickupUpdatePointerSlot,8);
-    if (original!=(uintptr_t)(m->base+0x1b26550)) return;
-    uint64_t stub=cheat_reserve_stub(m,64); if (stub==UINT64_MAX) return;
-    pickupPrepare=(void (*)(void *))(uintptr_t)original;
+    pickupPlayerUpdate=(void *)(m->base+0x4b3274);
     pickupCurrent=(void *)(m->base+0x5e2d54);pickupRequest=(void *)(m->base+0x1b27264);
     pickupItemInfo=(void *)(m->base+0x63307c);
     pickupItemRoot=(uintptr_t *)pickup_ptr(m->base,0x395f900);
-    /* Player-only native dispatch: every other actor jumps straight to the unmodified prepare method.
-       x16 is caller-saved; LDR/CBZ do not alter flags or any argument/SIMD register. */
-    uint32_t code[16]={0xf9400c10,0xb40000f0,0xf9411610,0xb40000b0,0xf941d610,0xb4000070,
-                       0x58000090,0xd61f0200,0x58000090,0xd61f0200,0,0,0,0,0xd503201f,0xd503201f};
-    uint64_t hook=(uintptr_t)runtime_hle_wrap_named((void *)pickup_prepare,"TOTK 1.4.3 item pickup prepare");
-    memcpy(code+10,&hook,8);memcpy(code+12,&original,8);memcpy(m->base+stub,code,sizeof code);
-    uint64_t dispatch=(uintptr_t)(m->base+stub);memcpy(m->base+pickupUpdatePointerSlot,&dispatch,8);
+    if (!cheat_hook_call(m,pickupSites[0],0x9401b47f,(void *)pickup_player_update,NULL,0)) return;
     runtime_pickup_available_set(1);
-    fprintf(stderr,"[pickup] 1.4.3 Player attention prepare installed; native ordinary Catch action; hold/auto default off\n");
+    fprintf(stderr,"[pickup] 1.4.3 Player simulation interaction update installed; native ordinary Catch action; hold/auto default off\n");
 }
 #endif
