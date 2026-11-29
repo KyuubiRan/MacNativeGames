@@ -1,17 +1,18 @@
 /* Native Player movement-effect view, exact TOTK1.4.3 / BID277178B7DBA1B6D4.
    Effect::collect builds a temporary0x254-byte view of72 native equipment/food effects. AllSpeed=27 selects the
    Player ConditionParam SpeedUp curve [1,1.1,1.2,1.3]. SwimSpeedUp=8 selects [1,1.3,1.6,2].
-   Slip reduction uses the native graded NotSlippy=41 food/elixir effect at level3, not the NoSlip armor bonus.
+   Slip immunity uses the native NoSlip=55 armor set effect; graded NotSlippy=41 resistance stays native.
    Override only the Player's returned view. Food type/strength/timer, equipment, other effects and physics stay
    native. Stronger existing speed effects are preserved; disabling restores the next native collection.
    Primary local RomFS evidence: Pack/Actor/Player.pack.zs ->
-   Component/ConditionParam/Player.game__component__ConditionParam.bgyml (SpeedUp, SwimSpeedUp,
-   NotSlip_Interval and NotSlip_EvaporationRate curves). Native enum table at364eb78 has SwimSpeedUp8,
-   AllSpeed27, NotSlippy41, NoFallDamage54, NoSlip55. This never enables54/55 or alters physics/gravity.
+   Component/ConditionParam/Player.game__component__ConditionParam.bgyml (SpeedUp and SwimSpeedUp curves), and
+   GameParameter/SeriesArmorEffectParamList/Default.game__equipment__SeriesArmorEffectParamList.bgyml
+   (SeriesName=NotSlippy -> ArmorEffectType=NoSlip). Native enum table at364eb78 has SwimSpeedUp8,
+   AllSpeed27, NotSlippy41, NoFallDamage54, NoSlip55. This never enables54 or alters physics/gravity.
    Included after cheats_patch_v143.h. */
 #include "cheats.h"
 #if !TARGET_OS_IPHONE
-enum{CHEATS_MOVEMENT_VIEW_SIZE=0x254,CHEATS_MOVEMENT_SWIM_SPEED=8,CHEATS_MOVEMENT_ALL_SPEED=27,CHEATS_MOVEMENT_SLIP_REDUCTION=41};
+enum{CHEATS_MOVEMENT_VIEW_SIZE=0x254,CHEATS_MOVEMENT_SWIM_SPEED=8,CHEATS_MOVEMENT_ALL_SPEED=27,CHEATS_MOVEMENT_NO_SLIP=55};
 static uintptr_t cheats_movement_ptr(const void *p,unsigned offset){
     uintptr_t value;memcpy(&value,(const uint8_t *)p+offset,8);return value;
 }
@@ -38,7 +39,7 @@ static void cheats_movement_apply(void *effect,void *view){
     if(level>0)cheats_movement_effect(view,CHEATS_MOVEMENT_ALL_SPEED,(unsigned)level);
     if(swim>3)swim=3;
     if(swim>0)cheats_movement_effect(view,CHEATS_MOVEMENT_SWIM_SPEED,(unsigned)swim);
-    if(slip)cheats_movement_effect(view,CHEATS_MOVEMENT_SLIP_REDUCTION,3);
+    if(slip)cheats_movement_effect(view,CHEATS_MOVEMENT_NO_SLIP,1);
 }
 static void cheats_movement_install(Module *m){
     if(getenv("TOTK_EXPORT_IOS"))return;
@@ -97,6 +98,6 @@ static void cheats_movement_install(Module *m){
     runtime_cheat_available_set(CHEAT_MOVE_SPEED,stub!=UINT64_MAX);
     runtime_cheat_available_set(CHEAT_SLIP_PROOF,stub!=UINT64_MAX);
     runtime_cheat_available_set(CHEAT_SWIM_SPEED,stub!=UINT64_MAX);
-    fprintf(stderr,"[cheats] 1.4.3 Player native movement/swim speed and slip reduction=%d (food and other effects preserved; default off)\n",stub!=UINT64_MAX);
+    fprintf(stderr,"[cheats] 1.4.3 Player native movement/swim speed and slip immunity=%d (food and other effects preserved; default off)\n",stub!=UINT64_MAX);
 }
 #endif

@@ -26,6 +26,9 @@ static void finish_resize(void){
  [window.contentView layoutSubtreeIfNeeded];
  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 }
+static NSInteger cheat_row(int id){
+ return 4+(id==CHEAT_FAST_CHARGE?CHEAT_FAST_BOW:id>=CHEAT_FAST_BOW?id+1:id);
+}
 @interface SettingsPreviewDelegate:NSObject<NSWindowDelegate>
 @end
 @implementation SettingsPreviewDelegate
@@ -92,21 +95,25 @@ int main(int argc,char **argv){@autoreleasepool{
  uint64_t dropBefore=runtime_now_ns();runtime_pickup_drop_committed();uint64_t dropAfter=runtime_now_ns();
  CHECK(runtime_pickup_auto_resume_time()>=dropBefore+3000000000ULL&&runtime_pickup_auto_resume_time()<=dropAfter+3000000000ULL);
  for(int c=0;c<CHEAT_COUNT;c++){
-  CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=4+c;press(1ull<<14);CHECK(runtime_cheat_enabled(c));
+  CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=cheat_row(c);press(1ull<<14);CHECK(runtime_cheat_enabled(c));
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));
   runtime_cheat_available_set(c,1);CHECK(runtime_cheat_enabled(c));runtime_cheat_set(c,0);
  }
  /* Numbered cheat selections retain their integer value through native popup actions, controller cycling,
     availability changes and a settings reload. The legacy predicate stays boolean for every nonzero level. */
- CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_COUNT==18);
+ CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&CHEAT_COUNT==19);
  CHECK(!strcmp(cheatFiles[CHEAT_HEALTH],"cheat-health.txt")&&!strcmp(cheatFiles[CHEAT_AUTOBUILD],"cheat-autobuild-free.txt"));
+ CHECK([settingsPanel.rows[13].title isEqualToString:@"快速蓄力"]&&[settingsPanel.rows[14].title isEqualToString:@"快速拉弓"]);
+ CHECK([settingsPanel.rows[13].control isKindOfClass:NSSwitch.class]);
+ runtime_cheat_set(CHEAT_FAST_CHARGE,1);atomic_store(&cheatRequested[CHEAT_FAST_CHARGE],0);atomic_store(&cheatEffective[CHEAT_FAST_CHARGE],0);
+ cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FAST_CHARGE));runtime_cheat_set(CHEAT_FAST_CHARGE,0);
  const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED},maximum[]={5,3,3};
  for(unsigned n=0;n<sizeof numbered/sizeof*numbered;n++){
-  int id=numbered[n],max=maximum[n];TOTKSettingRow *row=settingsPanel.rows[4+id];
+  int id=numbered[n],max=maximum[n];TOTKSettingRow *row=settingsPanel.rows[cheat_row(id)];
   CHECK([row.control isKindOfClass:NSPopUpButton.class]);NSPopUpButton *popup=(NSPopUpButton *)row.control;
   CHECK(popup.numberOfItems==max+1);CHECK(runtime_cheat_value(id)==0);
   CHECK([[popup itemAtIndex:max].title isEqualToString:n?@"Lv.3":@"32x"]);
-  settingsPanel.controllerIndex=4+id;
+  settingsPanel.controllerIndex=cheat_row(id);
   for(int value=1;value<=max;value++){
    press(1ull<<14);CHECK(runtime_cheat_value(id)==value);CHECK(runtime_cheat_enabled(id)==1);
    CHECK(atomic_load(runtime_cheat_switch(id))==value);CHECK(popup.indexOfSelectedItem==value);
@@ -130,7 +137,8 @@ int main(int argc,char **argv){@autoreleasepool{
   runtime_cheat_set(id,0);CHECK([@"99\n" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
   cheat_settings_load();CHECK(runtime_cheat_value(id)==0);runtime_cheat_set(id,0);
  }
- CHECK([settingsPanel.rows[4+CHEAT_SLIP_PROOF].control isKindOfClass:NSSwitch.class]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_SLIP_PROOF)].control isKindOfClass:NSSwitch.class]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_SLIP_PROOF)].title isEqualToString:@"滑落无效"]);
  runtime_cheat_set(CHEAT_SLIP_PROOF,9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==1);CHECK(runtime_cheat_enabled(CHEAT_SLIP_PROOF)==1);
  runtime_cheat_set(CHEAT_SLIP_PROOF,-9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==0);
  CHECK(runtime_cheat_value(-1)==0&&runtime_cheat_value(CHEAT_COUNT)==0&&runtime_cheat_switch(CHEAT_COUNT)==NULL);

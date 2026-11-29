@@ -53,9 +53,9 @@ int main(int argc,char**argv){
   putptr(effect,0x18,owner==2?NULL:actor);putptr(actor,0x228,owner==3?NULL:components);
   putptr(components,0x3a8,owner==1?NULL:actor);putptr(components,0x160,owner==4?actor:effect);effect[0x1a8]=owner==5;
   put32(effect,0x154,27);put32(effect,0x158,2);float timer=123.25f;memcpy(effect+0x15c,&timer,4);memcpy(effect_before,effect,sizeof effect);
-  memset(view,0x5a,sizeof view);put32(view,8+27*8,native);put32(view,8+41*8,native);put32(view,8+8*8,native);memcpy(want,view,sizeof want);
+  memset(view,0x5a,sizeof view);put32(view,8+27*8,native);put32(view,8+41*8,native);put32(view,8+55*8,native);put32(view,8+8*8,native);memcpy(want,view,sizeof want);
   runtime_cheat_set(CHEAT_MOVE_SPEED,levels[selection]);runtime_cheat_set(CHEAT_SLIP_PROOF,slip);runtime_cheat_set(CHEAT_SWIM_SPEED,levels[swim]);
-  if(!owner){if(levels[selection])expect_effect(want,27,levels[selection]>3?3:levels[selection]);if(levels[swim])expect_effect(want,8,levels[swim]>3?3:levels[swim]);if(slip)expect_effect(want,41,3);}
+  if(!owner){if(levels[selection])expect_effect(want,27,levels[selection]>3?3:levels[selection]);if(levels[swim])expect_effect(want,8,levels[swim]>3?3:levels[swim]);if(slip)expect_effect(want,55,1);}
   unsigned before=callbacks;State s;movement_call(m.base+0x1000,effect,view,&s,eq?0:1);
   CHECK(!memcmp(view,want,sizeof view));CHECK(!memcmp(effect,effect_before,sizeof effect));CHECK(callbacks-before==(unsigned)(levels[selection]||levels[swim]||slip));
   for(unsigned reg=0;reg<10;reg++)CHECK(s.callee[reg]==(reg?0x2020u+(reg-1)*0x101u:0x1919u));
@@ -67,10 +67,10 @@ int main(int argc,char**argv){
  static const int transitions[]={0,3,1,0,2,0};
  for(unsigned i=0;i<sizeof transitions/sizeof *transitions;i++){
   runtime_cheat_set(CHEAT_MOVE_SPEED,transitions[i]);runtime_cheat_set(CHEAT_SLIP_PROOF,transitions[i]!=0);runtime_cheat_set(CHEAT_SWIM_SPEED,transitions[i]);memset(view,0,sizeof view);put32(view,8+27*8,1);memcpy(want,view,sizeof want);
-  if(transitions[i]){expect_effect(want,27,transitions[i]);expect_effect(want,41,3);expect_effect(want,8,transitions[i]);}State s;movement_call(m.base+0x1000,effect,view,&s,0);CHECK(!memcmp(view,want,sizeof view));
+  if(transitions[i]){expect_effect(want,27,transitions[i]);expect_effect(want,55,1);expect_effect(want,8,transitions[i]);}State s;movement_call(m.base+0x1000,effect,view,&s,0);CHECK(!memcmp(view,want,sizeof view));
  }
  // Complete, unmodified native aggregate builder, its food branch and early suppression return, plus our epilogue.
- // Existing slip resistance41, NoFallDamage54 and NoSlip55 must remain distinct; no source food/timer is replaced.
+ // NoSlip55 grants immunity; existing graded slip resistance41 and NoFallDamage54 remain unchanged.
  struct{uint8_t before[16],data[0x254],after[16];} bounded;
  static const unsigned foodtypes[]={0,8,27,41,54,55,13};
  for(unsigned selection=0;selection<sizeof levels/sizeof *levels;selection++)for(unsigned swim=0;swim<5;swim++)for(int slip=0;slip<2;slip++)for(unsigned native=0;native<5;native++)for(unsigned type=0;type<sizeof foodtypes/sizeof *foodtypes;type++)for(unsigned owner=0;owner<3;owner++)for(int suppressed=0;suppressed<2;suppressed++){
@@ -79,7 +79,7 @@ int main(int argc,char**argv){
   put32(effect,0x154,foodtypes[type]);put32(effect,0x158,native);float timer=52.5f;memcpy(effect+0x15c,&timer,4);memcpy(effect_before,effect,sizeof effect);
   if(!suppressed&&foodtypes[type]){expect_effect(want,foodtypes[type],native);memcpy(want,&timer,4);}
   runtime_cheat_set(CHEAT_MOVE_SPEED,levels[selection]);runtime_cheat_set(CHEAT_SLIP_PROOF,slip);runtime_cheat_set(CHEAT_SWIM_SPEED,levels[swim]);
-  if(!suppressed&&!owner){if(levels[selection])expect_effect(want,27,levels[selection]>3?3:levels[selection]);if(levels[swim])expect_effect(want,8,levels[swim]>3?3:levels[swim]);if(slip)expect_effect(want,41,3);}
+  if(!suppressed&&!owner){if(levels[selection])expect_effect(want,27,levels[selection]>3?3:levels[selection]);if(levels[swim])expect_effect(want,8,levels[swim]>3?3:levels[swim]);if(slip)expect_effect(want,55,1);}
   State s;movement_call(m.base+0x1100,effect,bounded.data,&s,0);CHECK(!memcmp(bounded.data,want,sizeof want));CHECK(!memcmp(effect,effect_before,sizeof effect));
   for(unsigned i=0;i<16;i++)CHECK(bounded.before[i]==0xa5&&bounded.after[i]==0xa5);
   for(unsigned reg=0;reg<10;reg++)CHECK(s.callee[reg]==(reg?0x2020u+(reg-1)*0x101u:0x1919u));CHECK(s.sp_after==s.sp_before);CHECK(s.d8==1.0&&s.d9==2.0);
@@ -92,5 +92,5 @@ int main(int argc,char**argv){
  }
  memset(m.base,0,m.size);memcpy(m.base,input,size);cheatStubTop=m.patch_off;cheats_movement_install(&m);CHECK(!runtime_cheat_available(CHEAT_MOVE_SPEED));CHECK(!runtime_cheat_available(CHEAT_SLIP_PROOF));CHECK(!runtime_cheat_available(CHEAT_SWIM_SPEED));CHECK(*(uint32_t*)(m.base+0x306594)==0x910a43ffu);
  CHECK(!cheat_hook_call(&m,0,0xd503201f,NULL,NULL,0));free(input);munmap(m.base,m.size);
- printf("PASS: %u native ARM64 movement assertions (complete original collect body and epilogue,tiers0..3,clamp,preserve stronger food,movement/swimming tiers and slip-reduction3 coexist; NoSlip/NoFallDamage untouched,Player ownership,suppression,off/on/lower/off,unaltered food/timer/other effects,bounded output,callee GPR/D8/D9/SP,off NZCV/x16/x17,whole-group negative guards). No gameplay.\n",tests);return 0;
+ printf("PASS: %u native ARM64 movement assertions (complete original collect body and epilogue,tiers0..3,clamp,preserve stronger food,movement/swimming tiers and NoSlip55 immunity coexist; graded resistance41/NoFallDamage54 untouched,Player ownership,suppression,off/on/lower/off,unaltered food/timer/other effects,bounded output,callee GPR/D8/D9/SP,off NZCV/x16/x17,whole-group negative guards). No gameplay.\n",tests);return 0;
 }

@@ -82,6 +82,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_world_v143.h"
 #include "cheats_vitals_v143.h"
 #include "cheats_actions_v143.h"
+#include "cheats_charge_v143.h"
 #include "cheats_ultrahand_v143.h"
 #include "cheats_energy_v143.h"
 #include "cheats_devices_v143.h"
@@ -1878,7 +1879,7 @@ void runtime_game_patches(Module *m) {
     if (strcmp(m->name, "main")) runtime_fail("1.4.3 game patches expect main");
 #if !TARGET_OS_IPHONE
     patch_pickup_assist(m);
-    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);cheats_movement_install(m);}
+    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);cheats_movement_install(m);}
 #endif
     patch_realtime(m);
     patch_output_res(m);

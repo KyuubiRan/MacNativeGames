@@ -765,9 +765,13 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
   interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
  }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","防滑","游泳速度等级"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip proof","Swimming speed"};
- for(int c=0;c<CHEAT_COUNT;c++){
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack"};
+ const int cheatOrder[]={CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,CHEAT_STEALTH,CHEAT_TEMPERATURE,
+  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_ULTRAHAND,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,
+  CHEAT_BUFF_TIME,CHEAT_AUTOBUILD,CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SLIP_PROOF,CHEAT_SWIM_SPEED};
+ for(int order=0;order<CHEAT_COUNT;order++){
+  int c=cheatOrder[order];
   NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
    (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:nil;
   NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[@0,@1,@2,@3]:nil;
