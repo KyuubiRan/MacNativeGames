@@ -71,13 +71,24 @@ int main(int argc,char**argv){
   word(inventory,0x1ad8,0);word(inventory,0x1ce8,count);now+=10000000000ULL;EXPECT(0);CHECK(autoResume==0);
   word(inventory,0x1ce8,0);EXPECT(1);
  }
- /* Held-material release pauses auto mode, including a still-held A when both modes are on. At exactly three
-    seconds it resumes; a second release extends the pause. Hold-only mode still requires its explicit A hold. */
- settings[0]=1;heldSince=now-1000000000;autoResume=now+3000000000ULL;
+ /* Held-material release pauses only auto mode. At exactly three seconds it resumes; another release extends
+    the pause. With both switches on, no A hold still means no request before the automatic deadline. */
+ settings[0]=1;heldSince=0;autoResume=now+3000000000ULL;
  now+=50000000;EXPECT(0);now=autoResume-1;EXPECT(0);now++;EXPECT(1);
  autoResume=now+3000000000ULL;now+=1000000000;autoResume=now+3000000000ULL;
  now=autoResume-1;EXPECT(0);now++;EXPECT(1);
- autoResume=now+3000000000ULL;settings[3]=0;now+=50000000;EXPECT(1);autoResume=0;settings[3]=1;settings[0]=0;heldSince=0;
+ /* A new manual hold follows its own threshold and shared interval during auto's pause; letting go stops it.
+    Toggling off hold does not turn the physical A state into an automatic bypass. */
+ autoResume=now+3000000000ULL;heldSince=now;
+ now+=99999999;EXPECT(0);now++;EXPECT(1);
+ now+=49999999;EXPECT(0);now++;EXPECT(1);
+ heldSince=0;now+=50000000;EXPECT(0);
+ settings[0]=0;heldSince=now-1000000000ULL;now+=50000000;EXPECT(0);settings[0]=1;EXPECT(1);
+ /* Auto -> manual -> auto uses a single repeat clock. The still-held A bypasses only the three-second pause,
+    never the interval; automatic resumption cannot submit a second request immediately after a manual one. */
+ now++;EXPECT(0);now+=49999999;EXPECT(1);
+ autoResume=now+10000000;heldSince=0;now=autoResume;EXPECT(0);now+=40000000;EXPECT(1);
+ autoResume=now+3000000000ULL;settings[3]=0;heldSince=now-1000000000ULL;now+=50000000;EXPECT(1);autoResume=0;settings[3]=1;settings[0]=0;heldSince=0;
  /* Captured weapon/bow/shield8, investigation10, NPC1 and carryable rock4 must not even look up item stock. */
  const unsigned excludedActions[]={8,10,1,4,0,11,64,UINT32_MAX};
  for(unsigned i=0;i<sizeof excludedActions/sizeof *excludedActions;i++){word(client,0x34,excludedActions[i]);unsigned before=lookups;now+=50000000;EXPECT(0);CHECK(lookups==before);}

@@ -14,6 +14,10 @@ static CheatRemoveName cheatItemsRemoveName;
 static CheatRemoveIndex cheatItemsRemoveIndex;
 static void *(*cheatItemsPouchInfo)(void *, const void *);
 static uintptr_t *cheatItemsPouchRoot;
+static uintptr_t *cheatItemsGameDataRoot;
+static int (*cheatItemsCategoryCount)(void *, uint64_t);
+static int (*cheatItemsEntry)(void *, void *, const void *, uint32_t, int);
+static int (*cheatItemsEntryName)(void *, void *, const void *, uint32_t);
 
 /* The debit's callers retain their original pre-debit count for a "last item" branch. When no debit is made, a
    pre-count of 1 must NOT clear the slot's actor name. Adjust just that caller-local branch input, never the stock. */
@@ -52,6 +56,34 @@ static int cheat_items_named_category(const void *name) {
     if (!strcmp(category, "SpecialParts")) return 7;
     return -1;
 }
+/* Fuse may supply the deployed actor ID (e.g. SpObj_WindGenerator_A_01), whereas PouchActorInfo is keyed by the
+   capsule ID. Native RemoveName handles that miss at +0x209ba4c by resolving owned SpecialParts entries and
+   comparing their CapsuleContent paths. Mirror that exact lookup only for Fuse; actor prefixes cannot establish
+   that a world device came from an owned capsule. No quantity, selection or reservation state is changed here. */
+static int cheat_items_owned_capsule(void *manager, const void *name) {
+    uintptr_t root=cheatItemsPouchRoot?*cheatItemsPouchRoot:0;
+    uintptr_t table=root?cheat_items_ptr((void *)root,0x60):0;
+    uintptr_t data=cheatItemsGameDataRoot?*cheatItemsGameDataRoot:0;
+    const char *actor=name?(const char *)cheat_items_ptr(name,0):NULL;
+    if(!manager||!table||!data||!actor||!actor[0])return 0;
+    char content[256];
+    int length=snprintf(content,sizeof content,"Work/Actor/%s.engine__actor__ActorParam.gyml",actor);
+    if(length<0||(size_t)length>=sizeof content)return 0;
+    int count=cheatItemsCategoryCount(manager,7);
+    if(count<=0||count>1024)return 0;
+    uint32_t profile;memcpy(&profile,(const uint8_t *)manager+0x188,4);
+    const uint8_t *list=(const uint8_t *)manager+8+(profile<2?profile*0xc0:0)+0x70;
+    for(int i=0;i<count;i++){
+        uint8_t entry[16]={0};const char *id="";
+        if(!cheatItemsEntry((void *)data,entry,list,0x4290322e,i)||
+           !cheatItemsEntryName((void *)data,&id,entry,0x25efa387)||!id||!id[0])continue;
+        void *info=cheatItemsPouchInfo((void *)table,&id);
+        const char *category=info?(const char *)cheat_items_ptr(info,0x80):NULL;
+        const char *capsule=info?(const char *)cheat_items_ptr(info,0x38):NULL;
+        if(category&&!strcmp(category,"SpecialParts")&&capsule&&!strcmp(capsule,content))return 1;
+    }
+    return 0;
+}
 static int cheat_items_preserve_named(int category, uint64_t reason) {
     /* The native reason enum (main+0x37cecd8): Use=2, Put=3, ScraBuild=11. Do not touch Sell=5, Upgrade=8,
        Event=9, Script=10 or AutoBuilder=12. Equipment and important items are not ordinary consumables. */
@@ -62,6 +94,7 @@ static void cheat_items_remove(void *manager, const void *name, int count, int f
     if (count > 0 && (reason == 2 || reason == 3 || reason == 11)) {
         int infinite=runtime_cheat_enabled(CHEAT_ITEMS);
         int category=(reason==3||infinite)?cheat_items_named_category(name):-1;
+        if(infinite&&reason==11&&category<0&&cheat_items_owned_capsule(manager,name))category=7;
         /* Put=3 is the native release operation, including copies inlined into the pouch update.
            The standalone +0x20b07fc function is not the only route. Use=2, Fuse=11, selling and event
            removals must not start this window. Do this before the infinite-items no-debit return. */
@@ -98,6 +131,10 @@ static void cheats_items_install(Module *m) {
     cheatItemsPouchInfo = (void *(*)(void *, const void *))(void *)(m->base + 0x63307c);
     /* main+0x395f900 is a relocated GOT pointer to the RSDB manager's singleton slot. */
     cheatItemsPouchRoot = (uintptr_t *)cheat_items_ptr(m->base, 0x395f900);
+    cheatItemsGameDataRoot=(uintptr_t *)cheat_items_ptr(m->base,0x395dff0);
+    cheatItemsCategoryCount=(void *)(m->base+0xd61d6c);
+    cheatItemsEntry=(void *)(m->base+0x282ed8);
+    cheatItemsEntryName=(void *)(m->base+0x6e76d0);
 
     /* EatMaterial and EatCooking both call 0x20b356c. Its own nutrition/effect work precedes this selected-entry
        quantity decrement; the count-at-one cleanup uses sp+0x14. The scalar is its matching aggregate counter. */
@@ -131,8 +168,13 @@ static void cheats_items_install(Module *m) {
                                       0x8998c8,0x899a2c,0x1cdb990};
     const uint32_t heldReleaseWords[]={0xf94d6814,0xd1014281,0x52800022,0x52800064,0xf9400694,0xeb15003f,0x97a1ced2,
                                       0x52800064,0x52800064,0x52800064};
+    const uint64_t capsuleResolveSites[]={0x209ba50,0x209ba58,0x209ba94,0x209baa0,0x209baa4,0x209baa8,
+                                         0x209baac,0x209bad0,0x209baec,0x209bb08,0x209bb20};
+    const uint32_t capsuleResolveWords[]={0x528000e1,0x97b318c5,0x9101c119,0x528645da,0x72a8521a,0x529470f4,
+                                         0x72a4bdf4,0x97879d02,0x97992ef9,0x97965d5d,0xf9401c08};
     if (cheat_items_guards(m, itemSites, itemWords, sizeof itemSites / sizeof *itemSites)&&
-        cheat_items_guards(m,heldReleaseSites,heldReleaseWords,sizeof heldReleaseSites/sizeof *heldReleaseSites)) {
+        cheat_items_guards(m,heldReleaseSites,heldReleaseWords,sizeof heldReleaseSites/sizeof *heldReleaseSites)&&
+        cheat_items_guards(m,capsuleResolveSites,capsuleResolveWords,sizeof capsuleResolveSites/sizeof *capsuleResolveSites)) {
         int ok = cheat_hook_call(m, itemSites[0], itemWords[0], (void *)cheat_material_delta, materialCount, 1);
         ok &= cheat_hook_call(m, itemSites[1], itemWords[1], (void *)cheat_material_scalar, NULL, 0);
         ok &= cheat_hook_call(m, itemSites[2], itemWords[2], (void *)cheat_material_delta, capsuleCount, 1);

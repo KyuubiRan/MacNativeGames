@@ -765,11 +765,14 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
   interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
  }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild"};
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","防滑","游泳速度等级"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip proof","Swimming speed"};
  for(int c=0;c<CHEAT_COUNT;c++){
-  if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),nil,nil,
-   ^int{return runtime_cheat_enabled(c);},^(int v){runtime_cheat_set(c,v);})];
+  NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
+   (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:nil;
+  NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[@0,@1,@2,@3]:nil;
+  if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),choices,values,
+   ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);})];
   else [rows addObject:settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"))];
  }
  for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;
@@ -901,6 +904,9 @@ static NSString *settings_pad_text(int action, const uint16_t *map, int family) 
 @property(strong) NSMutableArray<NSView *> *bindingTargets;   /* rows with controller buttons, then the reset buttons */
 @property(strong) NSTextField *padHeader;
 @property(strong) NSScrollView *bindingsScroll;
+@property(strong) NSScrollView *modsScroll;
+@property NSSize layoutRoom;
+@property BOOL resizeScheduled;
 @property(strong) TOTKBindingButton *capturing;   /* the box waiting for an input */
 @property double captureUntil;
 @property(strong) id captureMonitor;
@@ -960,18 +966,21 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
        SETTINGS_CELL_W = 118, SETTINGS_CELL_GAP = 6, SETTINGS_BIND_ROW_H = 28, SETTINGS_SECTION_H = 24 };
 -(instancetype)init{
  NSArray<TOTKSettingRow *> *rows=settings_rows();
- /* The tallest page decides the panel's height (the key bindings page has its own drawing). */
+ /* Cheats has a scrolling body, so adding another cheat never stretches or squeezes the whole panel.
+    The tallest ordinary page decides the preferred height (key bindings has its own drawing). */
  NSUInteger perPage[SETTINGS_PAGES]={0};for(TOTKSettingRow *r in rows)perPage[r.page]++;
- NSUInteger most=perPage[SETTINGS_PAGE_VR];for(NSUInteger i=0;i<SETTINGS_PAGE_BINDINGS;i++)most=MAX(most,perPage[i]);
+ NSUInteger most=perPage[SETTINGS_PAGE_VR];for(NSUInteger i=0;i<SETTINGS_PAGE_BINDINGS;i++)if(i!=SETTINGS_PAGE_MODS)most=MAX(most,perPage[i]);
  /* The rows close up (down to 24 pt, 2 pt apart: a 26 pt menu then meets the next one's edge) when the panel would not fit the window (21:9 or 32:9 on a laptop
     screen), so its title, close button, tabs and first rows stay in view. */
- CGFloat n=most,rowH=SETTINGS_ROW_H,gap=SETTINGS_GAP,room=window?window.contentView.bounds.size.height-8:CGFLOAT_MAX;
+ CGFloat n=most,rowH=SETTINGS_ROW_H,gap=SETTINGS_GAP,room=window?fmax(0,window.contentView.bounds.size.height-8):CGFLOAT_MAX;
  if(n&&SETTINGS_TOP+n*(rowH+gap)-gap+SETTINGS_BOTTOM>room){gap=2;rowH=fmax(24,floor((room-SETTINGS_TOP-SETTINGS_BOTTOM+gap)/n-gap));}
  /* The key bindings drawings need a wider, taller panel (PR #1210); it is made at that size while they are shown. */
  BOOL drawings=settings_drawings_for(g_settings_page);
  CGFloat body=n*(rowH+gap)-gap,h=SETTINGS_TOP+body+SETTINGS_BOTTOM,W=SETTINGS_W;
  if(drawings){W=SETTINGS_WIDE_W;h=fmax(h,SETTINGS_WIDE_H);body=h-SETTINGS_TOP-SETTINGS_BOTTOM;}
+ h=fmin(h,room);body=fmax(0,h-SETTINGS_TOP-SETTINGS_BOTTOM);
  if(!(self=[super initWithFrame:NSMakeRect(0,0,W,h)]))return nil;
+ self.layoutRoom=window?window.contentView.bounds.size:NSMakeSize(W,h);
  self.drawings=drawings;self.panelW=W;self.bindingButtons=[NSMutableArray array];self.bindingTargets=[NSMutableArray array];
  self.allRows=rows;self.controllerTargets=[NSMutableArray array];self.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
  self.wantsLayer=YES;self.layer.backgroundColor=[NSColor colorWithCalibratedRed:0.10 green:0.16 blue:0.20 alpha:0.9].CGColor;
@@ -989,20 +998,33 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  NSMutableArray<NSView *> *pages=[NSMutableArray array];
  NSView *(^rowPage)(NSInteger)=^NSView *(NSInteger p){   /* the pages of rows: display, input, effects and (zeldaVR) VR */
   NSView *page=[[NSView alloc] initWithFrame:NSMakeRect(0,SETTINGS_BOTTOM,W,body)];NSUInteger k=0;
+  NSUInteger count=0;for(TOTKSettingRow *r in rows)if(r.page==p)count++;
+  CGFloat rh=p==SETTINGS_PAGE_MODS?SETTINGS_ROW_H:rowH,rg=p==SETTINGS_PAGE_MODS?SETTINGS_GAP:gap;
+  CGFloat listH=count?count*(rh+rg)-rg:0;
+  BOOL scrolling=p==SETTINGS_PAGE_MODS||listH>body;
+  NSView *list=page;CGFloat listW=W;
+  if(scrolling){
+   NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:page.bounds];
+   scroll.hasVerticalScroller=YES;scroll.autohidesScrollers=YES;scroll.drawsBackground=NO;scroll.borderType=NSNoBorder;
+   [scroll tile];listW=scroll.contentSize.width;
+   list=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,listW,fmax(body,listH))];
+   scroll.documentView=list;[page addSubview:scroll];
+   if(p==SETTINGS_PAGE_MODS)self.modsScroll=scroll;
+  }
   for(TOTKSettingRow *r in rows){
    if(r.page!=p)continue;
-   CGFloat y=body-(k+1)*rowH-k*gap,rw=W-28;k++;
-   NSView *band=[[NSView alloc] initWithFrame:NSMakeRect(14,y,rw,rowH)];band.wantsLayer=YES;
-   band.layer.backgroundColor=[NSColor colorWithCalibratedWhite:0 alpha:0.28].CGColor;band.layer.cornerRadius=6;[page addSubview:band];
+   CGFloat y=scrolling?k*(rh+rg):body-(k+1)*rh-k*rg,rw=listW-28;k++;
+   NSView *band=[[NSView alloc] initWithFrame:NSMakeRect(14,y,rw,rh)];band.wantsLayer=YES;
+   band.layer.backgroundColor=[NSColor colorWithCalibratedWhite:0 alpha:0.28].CGColor;band.layer.cornerRadius=6;[list addSubview:band];
    NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-   label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rowH-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
+   label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
    if(r.slider){
     NSSlider *s=[NSSlider sliderWithValue:r.get?r.get():r.sliderMin minValue:r.sliderMin maxValue:r.sliderMax target:nil action:nil];
-    s.continuous=YES;s.frame=NSMakeRect(rw-SETTINGS_POP_W-8,floor((rowH-20)/2),SETTINGS_POP_W-44,20);r.control=s;
+    s.continuous=YES;s.frame=NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-20)/2),SETTINGS_POP_W-44,20);r.control=s;
     NSTextField *value=[NSTextField labelWithString:@""];value.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
-    value.textColor=label.textColor;value.alignment=NSTextAlignmentRight;value.frame=NSMakeRect(rw-46,floor((rowH-18)/2),34,18);[band addSubview:value];r.valueLabel=value;
-   }else if(!r.choices){NSSwitch *s=[NSSwitch new];[s sizeToFit];s.frame=NSMakeRect(rw-12-s.frame.size.width,(rowH-s.frame.size.height)/2,s.frame.size.width,s.frame.size.height);r.control=s;}
-   else{NSPopUpButton *pop=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(rw-SETTINGS_POP_W-8,floor((rowH-26)/2),SETTINGS_POP_W,26) pullsDown:NO];[pop addItemsWithTitles:r.choices];
+    value.textColor=label.textColor;value.alignment=NSTextAlignmentRight;value.frame=NSMakeRect(rw-46,floor((rh-18)/2),34,18);[band addSubview:value];r.valueLabel=value;
+   }else if(!r.choices){NSSwitch *s=[NSSwitch new];[s sizeToFit];s.frame=NSMakeRect(rw-12-s.frame.size.width,(rh-s.frame.size.height)/2,s.frame.size.width,s.frame.size.height);r.control=s;}
+   else{NSPopUpButton *pop=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-26)/2),SETTINGS_POP_W,26) pullsDown:NO];[pop addItemsWithTitles:r.choices];
     pop.enabled=r.set!=nil;r.control=pop;}
    r.control.refusesFirstResponder=YES;r.control.target=r;r.control.action=@selector(changed:);[band addSubview:r.control];
   }
@@ -1044,7 +1066,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  self.userButtons=@[addUser];
  [self selectPage:g_settings_page];[self refresh];
  __weak TOTKSettingsPanel *weak=self;
- self.clickMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown handler:^NSEvent *(NSEvent *e){
+ self.clickMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskScrollWheel handler:^NSEvent *(NSEvent *e){
   TOTKSettingsPanel *panel=weak;
   if(panel&&!panel.hidden&&e.window==panel.window&&NSPointInRect([panel convertPoint:e.locationInWindow fromView:nil],panel.bounds))settings_pointer_used();
   return e;}];
@@ -1110,6 +1132,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  NSMutableArray<TOTKSettingRow *> *rows=[NSMutableArray array];
  for(TOTKSettingRow *r in self.allRows)if(r.page==page)[rows addObject:r];
  self.rows=rows;self.controllerIndex=0;
+ [self.rows.firstObject.control.enclosingScrollView.documentView scrollPoint:NSZeroPoint];
  if(page==SETTINGS_PAGE_UPDATE)[self showUpdatePage];   /* a check (update_tab.h) */
  [self layoutFooter];[self updateTargets];[self refreshBindings];
  [self.bindingsScroll.documentView scrollPoint:NSZeroPoint];   /* the list from its top (moving with a controller scrolls) */
@@ -1397,6 +1420,11 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   v.layer.borderColor=[NSColor colorWithCalibratedRed:0.7 green:0.95 blue:0.8 alpha:1].CGColor;
  }
  if(self.padDiagram&&self.padDiagram.selected!=physical){self.padDiagram.selected=physical;[self.padDiagram setNeedsDisplay:YES];}
+ if(g_settings_controller_active&&self.page!=SETTINGS_PAGE_BINDINGS&&self.page!=SETTINGS_PAGE_UPDATE&&
+    self.controllerIndex>=0&&self.controllerIndex<(NSInteger)self.rows.count){
+  NSView *row=self.controllerTargets[(NSUInteger)self.controllerIndex];
+  if(row.enclosingScrollView)[row scrollRectToVisible:NSInsetRect(row.bounds,0,-SETTINGS_GAP)];
+ }
 }
 /* The controller button of target i on the controller drawing (its targets follow the device switch), -1 none. */
 -(int)padPhysical:(NSUInteger)i{
@@ -1481,6 +1509,13 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 -(void)center{if(!self.superview)return;NSSize s=self.superview.bounds.size,p=self.frame.size;
  CGFloat fx=g_settings_at.x<0?0.5:g_settings_at.x,fy=g_settings_at.y<0?0.5:g_settings_at.y;
  [self setFrameOrigin:NSMakePoint(floor(fmax(0,s.width-p.width)*fx),floor(fmax(0,s.height-p.height)*fy))];}
+/* Resize after AppKit finishes changing the parent view; do not mutate its subviews while it enumerates them. */
+-(void)resizeWithOldSuperviewSize:(NSSize)oldSize{
+ [super resizeWithOldSuperviewSize:oldSize];
+ if(!settingsOpen||!self.superview||self.resizeScheduled||NSEqualSizes(self.layoutRoom,self.superview.bounds.size))return;
+ self.resizeScheduled=YES;__weak TOTKSettingsPanel *weak=self;
+ dispatch_async(dispatch_get_main_queue(),^{TOTKSettingsPanel *panel=weak;if(panel.superview&&settingsOpen)settings_rebuild();});
+}
 /* Dragging the panel's background (not its controls) moves it, kept inside the window. A drag that started on a view
    keeping its press (the drawings) still reaches the panel: it moves only for a press it saw, or it jumps to a stale grab. */
 -(void)mouseDown:(NSEvent *)e{self.grab=[self convertPoint:e.locationInWindow fromView:nil];self.dragging=YES;}
@@ -1504,7 +1539,14 @@ static void settings_panel_replace(void) {   /* main thread; made again: what th
 /* Made again while open (the drawings page needs another size, or the list view): on the same page and spot. */
 static void settings_rebuild(void) {
  if(!window||!settingsOpen)return;
+ NSInteger page=settingsPanel.page,index=settingsPanel.controllerIndex;
+ NSPoint scroll=settingsPanel.modsScroll.contentView.bounds.origin;
  settings_panel_replace();[settingsPanel center];[settingsPanel refresh];
+ if(settingsPanel.page==page){
+  settingsPanel.controllerIndex=MAX(0,MIN(index,(NSInteger)settingsPanel.controllerTargets.count-1));
+  if(page==SETTINGS_PAGE_MODS)[settingsPanel.modsScroll.documentView scrollPoint:scroll];
+  [settingsPanel controllerHighlight];
+ }
 }
 /* The panel in the headset (zeldaVR, "按建议 都做", 2026-10-30: hold the left X on a Quest controller to open it, the
    Quest buttons then work it by name): while it is open with VR on, its layers are drawn into a bitmap ten times a

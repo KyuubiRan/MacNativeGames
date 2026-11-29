@@ -21,6 +21,8 @@ with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
         ('devices', [str(source/'devices_fixtures.S')]),
         ('buffs', [str(source/'buffs_fixtures.S')]),
         ('autobuild', [str(source/'autobuild_fixtures.S')]),
+        ('pickup_multiplier', [str(source/'pickup_multiplier_fixtures.S')]),
+        ('movement', [str(source/'movement_fixtures.S')]),
     ]
     for name,extra in cases:
         binary=pathlib.Path(work)/name

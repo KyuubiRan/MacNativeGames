@@ -17,6 +17,15 @@ static unsigned checks;
 static RuntimeGamepadState pad(uint64_t b){return (RuntimeGamepadState){.connected=1,.buttons=b};}
 static double instant;
 static void press(uint64_t b){[settingsPanel controllerPad:pad(0) time:instant+=1 active:YES];[settingsPanel controllerPad:pad(b) time:instant+=0.1 active:YES];}
+static BOOL focused_mod_visible(void){
+ NSView *row=settingsPanel.controllerTargets[(NSUInteger)settingsPanel.controllerIndex];
+ NSView *document=settingsPanel.modsScroll.documentView;
+ return NSContainsRect(document.visibleRect,[row convertRect:row.bounds toView:document]);
+}
+static void finish_resize(void){
+ [window.contentView layoutSubtreeIfNeeded];
+ [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+}
 @interface SettingsPreviewDelegate:NSObject<NSWindowDelegate>
 @end
 @implementation SettingsPreviewDelegate
@@ -87,6 +96,73 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));
   runtime_cheat_available_set(c,1);CHECK(runtime_cheat_enabled(c));runtime_cheat_set(c,0);
  }
+ /* Numbered cheat selections retain their integer value through native popup actions, controller cycling,
+    availability changes and a settings reload. The legacy predicate stays boolean for every nonzero level. */
+ CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_COUNT==18);
+ CHECK(!strcmp(cheatFiles[CHEAT_HEALTH],"cheat-health.txt")&&!strcmp(cheatFiles[CHEAT_AUTOBUILD],"cheat-autobuild-free.txt"));
+ const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED},maximum[]={5,3,3};
+ for(unsigned n=0;n<sizeof numbered/sizeof*numbered;n++){
+  int id=numbered[n],max=maximum[n];TOTKSettingRow *row=settingsPanel.rows[4+id];
+  CHECK([row.control isKindOfClass:NSPopUpButton.class]);NSPopUpButton *popup=(NSPopUpButton *)row.control;
+  CHECK(popup.numberOfItems==max+1);CHECK(runtime_cheat_value(id)==0);
+  CHECK([[popup itemAtIndex:max].title isEqualToString:n?@"Lv.3":@"32x"]);
+  settingsPanel.controllerIndex=4+id;
+  for(int value=1;value<=max;value++){
+   press(1ull<<14);CHECK(runtime_cheat_value(id)==value);CHECK(runtime_cheat_enabled(id)==1);
+   CHECK(atomic_load(runtime_cheat_switch(id))==value);CHECK(popup.indexOfSelectedItem==value);
+  }
+  press(1ull<<14);CHECK(runtime_cheat_value(id)==0);CHECK(!runtime_cheat_enabled(id));
+  press(1ull<<12);CHECK(runtime_cheat_value(id)==max);
+  /* Keyboard and mouse popup selections arrive through this same native control action. */
+  for(int value=0;value<=max;value++){
+   [popup selectItemAtIndex:value];CHECK([popup sendAction:popup.action to:popup.target]);
+   CHECK(runtime_cheat_value(id)==value);CHECK(runtime_cheat_enabled(id)==(value>0));
+  }
+  NSString *path=[@(argv[1]) stringByAppendingPathComponent:@(cheatFiles[id])];
+  NSString *savedValue=[NSString stringWithFormat:@"%d\n",max];
+  CHECK([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]
+    isEqualToString:savedValue]);
+  atomic_store(&cheatRequested[id],0);atomic_store(&cheatEffective[id],0);cheat_settings_load();
+  CHECK(runtime_cheat_value(id)==max);CHECK(runtime_cheat_enabled(id)==1);
+  runtime_cheat_available_set(id,0);CHECK(runtime_cheat_value(id)==0);CHECK(!runtime_cheat_enabled(id));
+  runtime_cheat_available_set(id,1);CHECK(runtime_cheat_value(id)==max);
+  runtime_cheat_set(id,-1);CHECK(runtime_cheat_value(id)==0);runtime_cheat_set(id,999);CHECK(runtime_cheat_value(id)==max);
+  runtime_cheat_set(id,0);CHECK([@"99\n" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+  cheat_settings_load();CHECK(runtime_cheat_value(id)==0);runtime_cheat_set(id,0);
+ }
+ CHECK([settingsPanel.rows[4+CHEAT_SLIP_PROOF].control isKindOfClass:NSSwitch.class]);
+ runtime_cheat_set(CHEAT_SLIP_PROOF,9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==1);CHECK(runtime_cheat_enabled(CHEAT_SLIP_PROOF)==1);
+ runtime_cheat_set(CHEAT_SLIP_PROOF,-9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==0);
+ CHECK(runtime_cheat_value(-1)==0&&runtime_cheat_value(CHEAT_COUNT)==0&&runtime_cheat_switch(CHEAT_COUNT)==NULL);
+ /* A growing Cheats list scrolls within the game window, keeping title/tabs/footer fixed. Real D-pad navigation
+    reaches the final toggle, wraps back to the top, and scrolls correctly when wrapping upward to the bottom. */
+ CHECK(settingsPanel.frame.size.height<=window.contentView.bounds.size.height-8);
+ CHECK(settingsPanel.modsScroll&&settingsPanel.modsScroll.hasVerticalScroller);
+ CHECK(settingsPanel.modsScroll.documentView.frame.size.height>settingsPanel.modsScroll.contentSize.height);
+ CHECK(settingsPanel.rows.lastObject.control.enclosingScrollView==settingsPanel.modsScroll);
+ CHECK(settingsPanel.rows.firstObject.control.superview.frame.size.height==SETTINGS_ROW_H);
+ CHECK(settingsPanel.tabs.superview==settingsPanel&&settingsPanel.versionLabel.superview==settingsPanel);
+ NSRect tabsFrame=settingsPanel.tabs.frame,footerFrame=settingsPanel.versionLabel.frame;
+ g_settings_controller_active=YES;settingsPanel.controllerIndex=0;[settingsPanel controllerHighlight];CHECK(focused_mod_visible());
+ for(NSUInteger i=1;i<settingsPanel.controllerTargets.count;i++)press(1ull<<15);
+ CHECK(settingsPanel.controllerIndex==(NSInteger)settingsPanel.controllerTargets.count-1);CHECK(focused_mod_visible());
+ CHECK(settingsPanel.modsScroll.contentView.bounds.origin.y>0);
+ CHECK(NSEqualRects(settingsPanel.tabs.frame,tabsFrame)&&NSEqualRects(settingsPanel.versionLabel.frame,footerFrame));
+ press(1ull<<15);CHECK(settingsPanel.controllerIndex==0);CHECK(focused_mod_visible());
+ CHECK(settingsPanel.modsScroll.contentView.bounds.origin.y==0);
+ press(1ull<<13);CHECK(settingsPanel.controllerIndex==(NSInteger)settingsPanel.controllerTargets.count-1);CHECK(focused_mod_visible());
+ [settingsPanel selectPage:SETTINGS_PAGE_INPUT];CHECK(settingsPanel.controllerIndex==0);
+ [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.controllerIndex==0);CHECK(focused_mod_visible());
+ /* A live game-window resize rebuilds the available body height and preserves a valid bottom-row focus. */
+ settingsPanel.controllerIndex=(NSInteger)settingsPanel.controllerTargets.count-1;[settingsPanel controllerHighlight];
+ TOTKSettingsPanel *beforeResize=settingsPanel;
+ [window setContentSize:NSMakeSize(1000,480)];finish_resize();
+ CHECK(settingsPanel!=beforeResize);CHECK(settingsPanel.page==SETTINGS_PAGE_MODS);
+ CHECK(settingsPanel.frame.size.height<=window.contentView.bounds.size.height-8);
+ CHECK(settingsPanel.controllerIndex==(NSInteger)settingsPanel.controllerTargets.count-1);CHECK(focused_mod_visible());
+ CHECK(settingsPanel.modsScroll.documentView.frame.size.height>settingsPanel.modsScroll.contentSize.height);
+ [window setContentSize:NSMakeSize(1000,760)];finish_resize();
+ CHECK(settingsPanel.frame.size.height<=window.contentView.bounds.size.height-8);CHECK(focused_mod_visible());
  settings_show(0);g_settings_page=SETTINGS_PAGE_DISPLAY;g_settings_controller_active=NO;settings_show(1);
  /* The input page: a menu first (controller type) and switches after row 1 (the display page's switches went to the
     effects page, 2026-10-30). */
@@ -130,6 +206,7 @@ int main(int argc,char **argv){@autoreleasepool{
   runtime_gamepad_clear();runtime_gamepad_type_set(!strcmp(argv[2],"--preview")?GAMEPAD_TYPE_AUTO:GAMEPAD_TYPE_PLAYSTATION);
   settings_show(1);[window center];[window.contentView layoutSubtreeIfNeeded];
   if(strcmp(argv[2],"--preview")){
+   [settingsPanel selectPage:SETTINGS_PAGE_MODS];[window.contentView layoutSubtreeIfNeeded];
    NSView *v=window.contentView;NSBitmapImageRep *rep=[v bitmapImageRepForCachingDisplayInRect:v.bounds];[v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
    CHECK([[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(argv[2]) atomically:YES]);
   }else{

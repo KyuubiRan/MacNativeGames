@@ -4,13 +4,15 @@ static _Atomic int cheatAvailable[CHEAT_COUNT], cheatRequested[CHEAT_COUNT], che
 static pthread_once_t cheatSettingsOnce=PTHREAD_ONCE_INIT;
 static const char *const cheatFiles[CHEAT_COUNT]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt",
     "cheat-items.txt","cheat-stealth.txt","cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt",
-    "cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt","cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt"};
+    "cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt","cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt",
+    "cheat-pickup-multiplier.txt","cheat-move-speed.txt","cheat-slip-proof.txt","cheat-swim-speed.txt"};
+static int cheat_max_value(int i){return i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED)?3:1;}
 static void cheat_settings_load(void){
     for(int i=0;i<CHEAT_COUNT;i++){
         char word[32],extra;int v;
-        if(runtime_setting_word(cheatFiles[i],word,sizeof word)&&sscanf(word,"%d %c",&v,&extra)==1&&(v==0||v==1))
+        if(runtime_setting_word(cheatFiles[i],word,sizeof word)&&sscanf(word,"%d %c",&v,&extra)==1&&v>=0&&v<=cheat_max_value(i))
             atomic_store(&cheatRequested[i],v);
-        atomic_store(&cheatEffective[i],atomic_load(&cheatAvailable[i])&&atomic_load(&cheatRequested[i]));
+        atomic_store(&cheatEffective[i],atomic_load(&cheatAvailable[i])?atomic_load(&cheatRequested[i]):0);
     }
 }
 int runtime_cheat_available(int i){return i>=0&&i<CHEAT_COUNT?atomic_load(&cheatAvailable[i]):0;}
@@ -18,18 +20,20 @@ void runtime_cheat_available_set(int i,int available){
     if(i<0||i>=CHEAT_COUNT)return;
     pthread_once(&cheatSettingsOnce,cheat_settings_load);
     atomic_store(&cheatAvailable[i],!!available);
-    atomic_store(&cheatEffective[i],!!available&&atomic_load(&cheatRequested[i]));
+    atomic_store(&cheatEffective[i],available?atomic_load(&cheatRequested[i]):0);
 }
-int runtime_cheat_enabled(int i){
+int runtime_cheat_value(int i){
     pthread_once(&cheatSettingsOnce,cheat_settings_load);
     return i>=0&&i<CHEAT_COUNT?atomic_load(&cheatEffective[i]):0;
 }
-void runtime_cheat_set(int i,int on){
+int runtime_cheat_enabled(int i){return runtime_cheat_value(i)>0;}
+void runtime_cheat_set(int i,int value){
     if(i<0||i>=CHEAT_COUNT)return;
     pthread_once(&cheatSettingsOnce,cheat_settings_load);
-    atomic_store(&cheatRequested[i],!!on);
-    atomic_store(&cheatEffective[i],!!on&&atomic_load(&cheatAvailable[i]));
-    runtime_setting_save(cheatFiles[i],on?"1":"0","cheat");
+    value=value<0?0:value>cheat_max_value(i)?cheat_max_value(i):value;
+    atomic_store(&cheatRequested[i],value);
+    atomic_store(&cheatEffective[i],atomic_load(&cheatAvailable[i])?value:0);
+    char word[16];snprintf(word,sizeof word,"%d",value);runtime_setting_save(cheatFiles[i],word,"cheat");
 }
 const _Atomic int *runtime_cheat_switch(int i){
     pthread_once(&cheatSettingsOnce,cheat_settings_load);

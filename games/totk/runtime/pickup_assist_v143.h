@@ -60,14 +60,14 @@ static void pickup_tick(void *receiver) {
     uintptr_t inventory=pickupInventoryRoot?*pickupInventoryRoot:0;
     if (inventory && (pickup_word((void *)inventory,0x1ad8)||pickup_word((void *)inventory,0x1ce8))) return;
     uint64_t now = runtime_now_ns(), since = runtime_pickup_hold_started();
-    /* Do not let either assist path immediately undo a held-material drop while auto mode is enabled.
-       Manual native A presses remain untouched. Each committed release restarts the three-second window. */
-    if (automatic && now<runtime_pickup_auto_resume_time()) return;
-    if (!automatic && since != pickupLastSince) { pickupLastSince = since; pickupLastRepeat = 0; }
+    /* Placement pauses only automatic pickup. An explicit A hold can still repeat during those three seconds,
+       even when both switches are on. Both paths retain the same last-request time and configured cadence. */
+    int autoReady=automatic&&now>=runtime_pickup_auto_resume_time();
+    if (since != pickupLastSince) { pickupLastSince = since; if(!automatic)pickupLastRepeat = 0; }
     int interval = runtime_pickup_setting(2);
-    if (automatic) {
+    if (autoReady) {
         if (pickupLastRepeat && (now < pickupLastRepeat || now-pickupLastRepeat < (uint64_t)interval*1000000)) return;
-    } else if (!pickup_repeat_due(now,since,pickupLastRepeat,runtime_pickup_setting(1),interval)) return;
+    } else if (!hold||!pickup_repeat_due(now,since,pickupLastRepeat,runtime_pickup_setting(1),interval)) return;
     void *slot = pickupCurrent(receiver, NULL, -1, -1);
     uintptr_t client = slot ? pickup_ptr(slot,0) : 0;
     if (!client || !(pickup_half((void *)client,0x20)&1)) return;

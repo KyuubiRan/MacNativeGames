@@ -1,9 +1,11 @@
 #pragma once
 #include <stdint.h>
 #include <stdatomic.h>
-enum { CHEAT_DURABILITY, CHEAT_FOOD, CHEAT_ARROWS, CHEAT_ITEMS, CHEAT_STEALTH, CHEAT_TEMPERATURE, CHEAT_HEALTH, CHEAT_STAMINA, CHEAT_ULTRAHAND, CHEAT_FAST_BOW, CHEAT_ENERGY, CHEAT_DEVICE_LIFETIME, CHEAT_BUFF_TIME, CHEAT_AUTOBUILD, CHEAT_COUNT };
+enum { CHEAT_DURABILITY, CHEAT_FOOD, CHEAT_ARROWS, CHEAT_ITEMS, CHEAT_STEALTH, CHEAT_TEMPERATURE, CHEAT_HEALTH, CHEAT_STAMINA, CHEAT_ULTRAHAND, CHEAT_FAST_BOW, CHEAT_ENERGY, CHEAT_DEVICE_LIFETIME, CHEAT_BUFF_TIME, CHEAT_AUTOBUILD,
+       CHEAT_PICKUP_MULTIPLIER=14, CHEAT_MOVE_SPEED=15, CHEAT_SLIP_PROOF=16, CHEAT_SWIM_SPEED=17, CHEAT_COUNT=18 };
 int runtime_cheat_available(int index);
 void runtime_cheat_available_set(int index, int available);
 int runtime_cheat_enabled(int index);
-void runtime_cheat_set(int index, int enabled);
+int runtime_cheat_value(int index); /* effective selection: multiplier0..5, move/swim speed0..3, other switches0..1 */
+void runtime_cheat_set(int index, int value);
 const _Atomic int *runtime_cheat_switch(int index);
