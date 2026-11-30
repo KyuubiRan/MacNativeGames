@@ -118,29 +118,36 @@ int main(int argc,char **argv){@autoreleasepool{
     availability changes and a settings reload. The legacy predicate stays boolean for every nonzero level. */
  CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&
        CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_UNUSED_23==23&&
-       CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&CHEAT_COUNT==29);
+       CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&
+       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_COUNT==31);
  const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
   "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
   "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
-  "cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt","cheat-critical.txt","cheat-shrine-unlock.txt","cheat-noclip.txt","cheat-noclip-speed.txt",NULL};
- int oldValues[24];
- for(int i=0;i<24;i++){
+  "cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt","cheat-critical.txt","cheat-shrine-unlock.txt","cheat-noclip.txt","cheat-noclip-speed.txt",NULL,
+  "cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt","cheat-gloom-immunity.txt"};
+ int oldValues[29];
+ for(int i=0;i<29;i++){
   if(i==CHEAT_UNUSED_23){CHECK(cheatFiles[i]==NULL);continue;}
   CHECK(!strcmp(cheatFiles[i],oldFiles[i]));oldValues[i]=i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED||i==CHEAT_NOCLIP_SPEED)?3:1;
   runtime_cheat_set(i,oldValues[i]);atomic_store(&cheatRequested[i],0);atomic_store(&cheatEffective[i],0);
  }
- cheat_settings_load();for(int i=0;i<24;i++)if(i!=CHEAT_UNUSED_23){CHECK(runtime_cheat_value(i)==oldValues[i]);runtime_cheat_set(i,i==CHEAT_NOCLIP_SPEED?10:0);}
+ cheat_settings_load();for(int i=0;i<29;i++)if(i!=CHEAT_UNUSED_23){CHECK(runtime_cheat_value(i)==oldValues[i]);runtime_cheat_set(i,i==CHEAT_NOCLIP_SPEED?10:0);}
  CHECK(cheat_row(CHEAT_FAST_CHARGE)+1==cheat_row(CHEAT_FAST_BOW));
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].title isEqualToString:@"快速蓄力"]&&[settingsPanel.rows[cheat_row(CHEAT_FAST_BOW)].title isEqualToString:@"快速拉弓"]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].control isKindOfClass:NSSwitch.class]);
  runtime_cheat_set(CHEAT_FAST_CHARGE,1);atomic_store(&cheatRequested[CHEAT_FAST_CHARGE],0);atomic_store(&cheatEffective[CHEAT_FAST_CHARGE],0);
  cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FAST_CHARGE));runtime_cheat_set(CHEAT_FAST_CHARGE,0);
- const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED},maximum[]={5,3,3};
+ const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,CHEAT_STACK_LIMIT},maximum[]={5,3,3,3};
+ NSArray<NSString *> *lastTitles=@[@"32x",@"Lv.3",@"Lv.3",@"2147483647"];
  for(unsigned n=0;n<sizeof numbered/sizeof*numbered;n++){
   int id=numbered[n],max=maximum[n];TOTKSettingRow *row=settingsPanel.rows[cheat_row(id)];
   CHECK([row.control isKindOfClass:NSPopUpButton.class]);NSPopUpButton *popup=(NSPopUpButton *)row.control;
   CHECK(popup.numberOfItems==max+1);CHECK(runtime_cheat_value(id)==0);
-  CHECK([[popup itemAtIndex:max].title isEqualToString:n?@"Lv.3":@"32x"]);
+  CHECK([[popup itemAtIndex:max].title isEqualToString:lastTitles[n]]);
+  if(id==CHEAT_STACK_LIMIT){
+   NSArray<NSString *> *expected=@[settings_text("关","Off"),@"9999",@"99999",@"2147483647"];
+   CHECK([popup.itemTitles isEqualToArray:expected]);CHECK(([row.values isEqualToArray:@[@0,@1,@2,@3]]));
+  }
   settingsPanel.controllerIndex=cheat_row(id);
   for(int value=1;value<=max;value++){
    press(1ull<<14);CHECK(runtime_cheat_value(id)==value);CHECK(runtime_cheat_enabled(id)==1);
@@ -206,14 +213,20 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheat_row(CHEAT_CRITICAL)+1==pickup_row(3));
  CHECK(cheat_row(CHEAT_ITEMS)+1==cheat_row(CHEAT_ONE_HIT));
  CHECK(pickup_row(3)+1==pickup_row(0)&&pickup_row(0)+1==pickup_row(1)&&pickup_row(1)+1==pickup_row(2));
- CHECK(pickup_row(2)+1==cheat_row(CHEAT_PICKUP_MULTIPLIER));
+ CHECK(pickup_row(2)+1==cheat_row(CHEAT_PICKUP_FULL));
+ CHECK(cheat_row(CHEAT_PICKUP_FULL)+1==cheat_row(CHEAT_STACK_LIMIT));
+ CHECK(cheat_row(CHEAT_STACK_LIMIT)+1==cheat_row(CHEAT_PICKUP_MULTIPLIER));
+ CHECK([cheat_section(CHEAT_PICKUP_FULL) isEqualToString:settings_text("物品","Items")]);
+ CHECK([cheat_section(CHEAT_STACK_LIMIT) isEqualToString:settings_text("物品","Items")]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_PICKUP_FULL)].control isKindOfClass:NSSwitch.class]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_PICKUP_FULL)].title isEqualToString:settings_text("满堆叠时允许拾取","Pickup at full stack")]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ONE_HIT)].sectionTitle isEqualToString:settings_text("敌人","Enemies")]);
  CHECK(cheat_row(CHEAT_ONE_HIT)<cheat_row(CHEAT_ENERGY));
  CHECK([cheat_section(CHEAT_ONE_HIT) isEqualToString:settings_text("敌人","Enemies")]);
  const int immunities[]={CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY};
  for(unsigned i=0;i<sizeof immunities/sizeof*immunities;i++)CHECK([cheat_section(immunities[i]) isEqualToString:settings_text("玩家","Player")]);
- const int added[]={CHEAT_ONE_HIT,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY};
- const char *addedFiles[]={"cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt","cheat-gloom-immunity.txt"};
+ const int added[]={CHEAT_ONE_HIT,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_PICKUP_FULL};
+ const char *addedFiles[]={"cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt","cheat-gloom-immunity.txt","cheat-pickup-full.txt"};
  for(unsigned i=0;i<sizeof added/sizeof*added;i++){
   CHECK(!strcmp(cheatFiles[added[i]],addedFiles[i]));runtime_cheat_set(added[i],1);atomic_store(&cheatRequested[added[i]],0);atomic_store(&cheatEffective[added[i]],0);
   cheat_settings_load();CHECK(runtime_cheat_enabled(added[i]));runtime_cheat_set(added[i],0);

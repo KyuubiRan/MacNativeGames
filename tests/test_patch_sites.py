@@ -103,6 +103,12 @@ class Extraction(unittest.TestCase):
             self.assertIn(site, found, f'1.4.3 native cheat hook {site:#x} must reject overlapping mods')
         self.assertNotIn(0x7b8ba8, found)  # removed enemy-info patch leaves native UI untouched
 
+    def test_v143_inventory_capacity_and_full_pickup_hooks_are_reserved(self):
+        found = offsets('v143')
+        for site in (0x20ae914, 0x20aeb78, 0x20995b8, 0x209a318, 0x209a42c,
+                     0x427eb8, 0x1b27708, 0x1bd7d38, 0x1bd81e8, 0x1bd83b8, 0x1bda178):
+            self.assertIn(site, found, f'1.4.3 stack hook {site:#x} must reject overlapping mods')
+
     def test_a_cut_keeps_its_length(self):
         found = {site.offset: site for site in patch_sites.sites('v0', BUILD_ID_V0)}
         self.assertEqual(found[0x1d53e80].size, 17)

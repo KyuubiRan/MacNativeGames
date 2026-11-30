@@ -148,7 +148,7 @@ static void cheats_items_install(Module *m) {
     }
 
     /* EquipmentUser's arrow-use path: selected Arrow entry (+0x20), the same 0x90b81999 selector and
-       0x22344881 count field as QueryGetCurrentArrowNum at 0x7108e4. The native shot still completes. */
+       0x22344481 count field as QueryGetCurrentArrowNum at 0x7108e4. The native shot still completes. */
     const uint64_t arrowSites[] = {0x1b78ce4};
     const uint32_t arrowWords[] = {0x943c9a85};
     if (cheat_items_guards(m, arrowSites, arrowWords, 1))

@@ -73,3 +73,23 @@ Lpickup_multiplier_bundle_resume:
     ldp x29,x30,[sp,#80]
     add sp,sp,#112
     ret
+
+/* Installed world capacity BL, five original native arguments, and unchanged native result branch. */
+.globl _pickup_full_query
+_pickup_full_query:
+    sub sp,sp,#96
+    stp x29,x30,[sp,#80]
+    mov x29,sp
+    mov x9,x0
+    mov x0,x1
+    mov x1,x2
+    mov w2,w3
+    mov x3,x4
+    mov w4,w5
+    adr x10,Lpickup_full_resume
+    str x10,[sp,#64]
+    blr x9
+Lpickup_full_resume:
+    ldp x29,x30,[sp,#80]
+    add sp,sp,#96
+    ret

@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
         ('buffs', [str(source/'buffs_fixtures.S')]),
         ('autobuild', [str(source/'autobuild_fixtures.S')]),
         ('pickup_multiplier', [str(source/'pickup_multiplier_fixtures.S')]),
+        ('stack_limit', [str(source/'stack_limit_fixtures.S')]),
         ('movement', [str(source/'movement_fixtures.S')]),
         ('critical', [str(source/'critical_fixtures.S')]),
         ('shrine', [str(source/'shrine_fixtures.S')]),

@@ -88,7 +88,9 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_devices_v143.h"
 #include "cheats_buffs_v143.h"
 #include "cheats_autobuild_v143.h"
+#include "cheats_stack_limit_v143.h"
 #include "cheats_pickup_multiplier_v143.h"
+#include "cheats_pickup_full_v143.h"
 #include "cheats_movement_v143.h"
 #include "cheats_critical_v143.h"
 #include "cheats_shrine_v143.h"
@@ -1887,7 +1889,8 @@ void runtime_game_patches(Module *m) {
     if(!getenv("TOTK_EXPORT_IOS")){
         cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);
         cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);
-        cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);cheats_movement_install(m);
+        cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);
+        cheats_stack_limit_install(m);cheats_pickup_full_install(m);cheats_movement_install(m);
         cheats_critical_install(m);cheats_shrine_install(m);cheats_one_hit_install(m);cheats_noclip_install(m);
         cheats_gloom_install(m);
     }
