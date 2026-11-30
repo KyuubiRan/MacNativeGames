@@ -68,3 +68,35 @@ _movement_call:
  ldp x19,x20,[sp,#16]
  ldp x29,x30,[sp],#160
  ret
+
+// x0=original UI bool-load site,x1=UI parameter,x2=register snapshot,w3=flag seed.
+.globl _movement_ui_call
+_movement_ui_call:
+ stp x29,x30,[sp,#-32]!
+ stp x19,x20,[sp,#16]
+ mov x11,x0
+ mov x9,x1
+ mov x19,x2
+ mov x16,#0x1234
+ mov x17,#0x5678
+ cmp w3,#0
+ blr x11
+ mrs x10,nzcv
+ stp x16,x17,[x19]
+ stp x10,x9,[x19,#16]
+ ldp x19,x20,[sp,#16]
+ ldp x29,x30,[sp],#32
+ ret
+
+// Original VisualizeLife47 consumer's x19=Condition state,x20=context(view-8) convention.
+.globl _movement_info_consume
+_movement_info_consume:
+ stp x29,x30,[sp,#-32]!
+ stp x19,x20,[sp,#16]
+ mov x11,x0
+ mov x19,x2
+ sub x20,x1,#8
+ blr x11
+ ldp x19,x20,[sp,#16]
+ ldp x29,x30,[sp],#32
+ ret

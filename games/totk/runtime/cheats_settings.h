@@ -1,16 +1,20 @@
 /* Included in gamepad.m after the shared settings helpers. Each native hook marks its support before boot. */
 #include "cheats.h"
-static _Atomic int cheatAvailable[CHEAT_COUNT], cheatRequested[CHEAT_COUNT], cheatEffective[CHEAT_COUNT];
+static _Atomic int cheatAvailable[CHEAT_COUNT],cheatEffective[CHEAT_COUNT];
+static _Atomic int cheatRequested[CHEAT_COUNT]={[CHEAT_NOCLIP_SPEED]=3};
 static pthread_once_t cheatSettingsOnce=PTHREAD_ONCE_INIT;
 static const char *const cheatFiles[CHEAT_COUNT]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt",
     "cheat-items.txt","cheat-stealth.txt","cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt",
     "cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt","cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt",
-    "cheat-pickup-multiplier.txt","cheat-move-speed.txt","cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt"};
-static int cheat_max_value(int i){return i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED)?3:1;}
+    "cheat-pickup-multiplier.txt","cheat-move-speed.txt","cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt",
+    "cheat-critical.txt","cheat-shrine-unlock.txt","cheat-noclip.txt","cheat-noclip-speed.txt","cheat-enemy-info.txt",
+    "cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt"};
+static int cheat_min_value(int i){return i==CHEAT_NOCLIP_SPEED?1:0;}
+static int cheat_max_value(int i){return i==CHEAT_NOCLIP_SPEED?10:i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED)?3:1;}
 static void cheat_settings_load(void){
     for(int i=0;i<CHEAT_COUNT;i++){
         char word[32],extra;int v;
-        if(runtime_setting_word(cheatFiles[i],word,sizeof word)&&sscanf(word,"%d %c",&v,&extra)==1&&v>=0&&v<=cheat_max_value(i))
+        if(runtime_setting_word(cheatFiles[i],word,sizeof word)&&sscanf(word,"%d %c",&v,&extra)==1&&v>=cheat_min_value(i)&&v<=cheat_max_value(i))
             atomic_store(&cheatRequested[i],v);
         atomic_store(&cheatEffective[i],atomic_load(&cheatAvailable[i])?atomic_load(&cheatRequested[i]):0);
     }
@@ -30,7 +34,7 @@ int runtime_cheat_enabled(int i){return runtime_cheat_value(i)>0;}
 void runtime_cheat_set(int i,int value){
     if(i<0||i>=CHEAT_COUNT)return;
     pthread_once(&cheatSettingsOnce,cheat_settings_load);
-    value=value<0?0:value>cheat_max_value(i)?cheat_max_value(i):value;
+    value=value<cheat_min_value(i)?cheat_min_value(i):value>cheat_max_value(i)?cheat_max_value(i):value;
     atomic_store(&cheatRequested[i],value);
     atomic_store(&cheatEffective[i],atomic_load(&cheatAvailable[i])?value:0);
     char word[16];snprintf(word,sizeof word,"%d",value);runtime_setting_save(cheatFiles[i],word,"cheat");

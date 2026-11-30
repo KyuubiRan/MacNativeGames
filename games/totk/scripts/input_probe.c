@@ -33,7 +33,8 @@ void runtime_survey_cancel_user(void){}
 void runtime_front_request_close(void){runtime_fail("unexpected window close in unit probe");}
 /* Test double for the native controller layer (runtime/gamepad.m is not linked into this probe). */
 static RuntimeGamepadState fake_pad;
-void runtime_gamepad_read(RuntimeGamepadState *out){*out=fake_pad;}
+static unsigned pad_reads;
+void runtime_gamepad_read(RuntimeGamepadState *out){pad_reads++;*out=fake_pad;}
 void runtime_gamepad_clear(void){fake_pad=(RuntimeGamepadState){0};}
 /* Test double for the Mac controller's haptics (runtime/gamepad_feedback.m): the last value per side. */
 static int rumble_calls;static float rumble_seen[2][4];
@@ -199,15 +200,25 @@ int main(void){
  runtime_input_key(14,1);runtime_input_key(14,0);need(read(&out.state,1,&id)==1&&out.state.buttons==1&&out.state.attr==1,"short tap latched");
  need(read(&out.state,1,&id)==1&&out.state.buttons==0,"released input clears after sample");
  runtime_input_key(13,1);runtime_input_key(2,1);runtime_input_key(123,1);read(&out.state,1,&id);need(out.state.lx==32767&&out.state.ly==32767&&out.state.rx==-32767,"native key axes");
+ RuntimeGamepadState cached;unsigned reads=pad_reads;
+ runtime_gameplay_input_read(&cached);runtime_gameplay_input_read(&cached);runtime_gameplay_input_read(NULL);
+ need(pad_reads==reads&&cached.connected&&cached.lx==32767&&cached.ly==32767&&cached.rx==-32767,"noclip reads the merged gameplay sample without consuming controller edges");
+ runtime_input_key(14,1);runtime_input_key(14,0);runtime_gameplay_input_read(&cached);
+ need(pad_reads==reads&&!cached.buttons,"snapshot reads do not consume a pending short keyboard tap");
+ read(&out.state,1,&id);runtime_gameplay_input_read(&cached);need(cached.buttons==1&&out.state.buttons==1,"the next game sample still receives the short tap");
  runtime_input_clear();read(&out.state,1,&id);need(!out.state.buttons&&!out.state.lx&&!out.state.ly&&!out.state.rx,"full input reset");
  fake_pad.buttons=1;fake_pad.connected=1;read(&out.state,1,&id);need(out.state.buttons==1,"held controller A reaches the game");
  uint64_t pickupSince=runtime_pickup_hold_started();need(pickupSince!=0,"pickup hold starts on the mapped A sample");
  uint32_t absent=1;read(&out.state,1,&absent);need(runtime_pickup_hold_started()==pickupSince,"polling an unattached pad does not reset the active pickup hold");
+ runtime_gameplay_input_read(&cached);need(cached.connected&&cached.buttons==1,"unattached-pad polling preserves the active gameplay snapshot");
  read(&out.state,1,&id);need(runtime_pickup_hold_started()==pickupSince,"continued hold keeps its original timestamp");
  runtime_input_key(13,1);runtime_input_key(123,1);runtime_input_mouse(0,1);
  fake_pad.lx=12345;fake_pad.ry=-23456;
- runtime_input_clear_window();read(&out.state,1,&id);
+ runtime_input_clear_window();runtime_gameplay_input_read(&cached);
+ need(!cached.connected&&!cached.buttons&&!cached.lx&&!cached.ly,"focus clear also clears the cached gameplay snapshot");
+ read(&out.state,1,&id);
  need(out.state.buttons==1&&out.state.lx==12345&&!out.state.ly&&!out.state.rx&&out.state.ry==-23456,"focus loss releases keyboard/mouse while preserving held controller buttons and sticks");
+ runtime_gameplay_input_read(&cached);need(cached.connected&&cached.buttons==1&&cached.lx==12345&&cached.ry==-23456,"the gameplay snapshot includes physical-controller axes");
  read(&out.state,1,&id);need(out.state.buttons==1&&out.state.lx==12345&&out.state.ry==-23456,"background controller remains held without a new input event");
  fake_pad.buttons=0;fake_pad.lx=fake_pad.ry=0;read(&out.state,1,&id);need(!out.state.buttons&&!out.state.lx&&!out.state.ry,"controller release while unfocused clears the game input");
  need(!runtime_pickup_hold_started(),"pickup hold stops at release");
@@ -243,7 +254,9 @@ int main(void){
  uint32_t hid=0x20;id=0;need(style(&hid)==2&&style(&id)==0,"handheld mode: handheld controller only");
  void(*disc)(const uint32_t *)=runtime_input_override("_ZN2nn3hid14DisconnectNpadERKj");disc(&id);need(style(&hid)==2,"handheld mode: disconnecting player 1 keeps the handheld controller");
  runtime_input_key(14,1);runtime_input_key(14,0);need(hread(&out.state,1,&hid)==1&&out.state.buttons==1&&out.state.attr==1,"handheld short tap latched");
+ runtime_gameplay_input_read(&cached);need(cached.connected&&cached.buttons==1,"handheld polling publishes the active gameplay snapshot");
  read(&out.state,1,&id);need(!out.state.attr&&!out.state.buttons,"handheld mode: player 1 not attached");
+ runtime_gameplay_input_read(&cached);need(cached.connected&&cached.buttons==1,"an inactive controller style does not erase the active snapshot");
  feedback_checks();
  puts("{\"status\":\"pass\",\"scope\":\"input service state ABI, rumble and six-axis hid answers (on by default, off with =0 and in agent test sessions, left/right handles, batches, mute flags, newest-first states, orientation in the controller frame, gravity pull, axis remap), short tap latch, keyboard axes, four D-pad directions, window focus clear preserves the controller; full input reset clears all devices, key 1 settings panel (once per press), keys 2-7 inert, mouse mode owning the gyro, unattached controller, handheld mode controller; no game control flow\"}");
 }

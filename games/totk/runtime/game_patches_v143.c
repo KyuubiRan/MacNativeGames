@@ -90,6 +90,10 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_autobuild_v143.h"
 #include "cheats_pickup_multiplier_v143.h"
 #include "cheats_movement_v143.h"
+#include "cheats_critical_v143.h"
+#include "cheats_shrine_v143.h"
+#include "cheats_one_hit_v143.h"
+#include "cheats_noclip_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
  * explicit time-factor path still constructs {factor / 30, factor} every
@@ -1879,7 +1883,12 @@ void runtime_game_patches(Module *m) {
     if (strcmp(m->name, "main")) runtime_fail("1.4.3 game patches expect main");
 #if !TARGET_OS_IPHONE
     patch_pickup_assist(m);
-    if(!getenv("TOTK_EXPORT_IOS")){cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);cheats_movement_install(m);}
+    if(!getenv("TOTK_EXPORT_IOS")){
+        cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);
+        cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);
+        cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);cheats_movement_install(m);
+        cheats_critical_install(m);cheats_shrine_install(m);cheats_one_hit_install(m);cheats_noclip_install(m);
+    }
 #endif
     patch_realtime(m);
     patch_output_res(m);

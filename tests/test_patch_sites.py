@@ -95,6 +95,13 @@ class Extraction(unittest.TestCase):
         self.assertIn(0xe12d8c, with_id)                # PARAMS: an output-resolution parameter site
         self.assertNotIn(0x8524c4, offsets('v0', OTHER))
 
+    def test_v143_cheat_hook_windows_are_reserved(self):
+        found = offsets('v143')
+        for site in (0x1b691e0, 0x31e44c, 0x446080, 0x7b8ba8,
+                     0x1d015fc, 0x2181600, 0x7113d4, 0x20bf52c, 0x20bfcec,
+                     0x2125b78, 0x2178c04, 0x21832a0, *range(0x306594, 0x3065ac, 4)):
+            self.assertIn(site, found, f'1.4.3 native cheat hook {site:#x} must reject overlapping mods')
+
     def test_a_cut_keeps_its_length(self):
         found = {site.offset: site for site in patch_sites.sites('v0', BUILD_ID_V0)}
         self.assertEqual(found[0x1d53e80].size, 17)

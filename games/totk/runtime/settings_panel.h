@@ -286,12 +286,14 @@ static void settings_rebuild(void);
 static void settings_pointer_used(void);
 @interface TOTKSettingRow:NSObject
 @property(copy) NSString *title;
+@property(copy) NSString *sectionTitle;       /* optional noninteractive heading before this row */
+@property int cheatID;                        /* stable cheat ID, -1 for other settings */
 @property(copy) NSArray<NSString *> *choices;   /* nil: an on / off switch, or a slider */
 @property(copy) NSArray<NSNumber *> *values;    /* what each choice sets */
 @property(copy) int (^get)(void);
 @property(copy) void (^set)(int value);
 @property(copy) NSString *(^firstTitle)(void);   /* a first choice whose text changes (auto: the controller it sees) */
-@property int sliderMin, sliderMax;              /* a slider when sliderMax > sliderMin */
+@property int sliderMin, sliderMax, sliderStep;  /* a slider when sliderMax > sliderMin; controller step defaults to5 */
 @property NSInteger page;                        /* SETTINGS_PAGE_DISPLAY, _INPUT, _EFFECTS or _VR */
 @property(strong) NSControl *control;
 @property(strong) NSTextField *valueLabel;       /* a slider's value */
@@ -325,7 +327,7 @@ static void settings_user_added(NSString *name);   /* the User page's add: runs 
 #define SETTINGS_HDR_ROWS 2   /* the effects page's HDR rows on 1.4.3 when HDR is available (settings_hdr_rows; PR #1129) */
 static TOTKSettingRow *settings_row(NSString *title, NSArray<NSString *> *choices, NSArray<NSNumber *> *values,
                                     int (^get)(void), void (^set)(int)) {
- TOTKSettingRow *r=[TOTKSettingRow new];r.title=title;r.choices=choices;r.values=values;r.get=get;r.set=set;return r;
+ TOTKSettingRow *r=[TOTKSettingRow new];r.cheatID=-1;r.title=title;r.choices=choices;r.values=values;r.get=get;r.set=set;return r;
 }
 /* A setting this game or start cannot change: its one value, greyed out. */
 static TOTKSettingRow *settings_fixed(NSString *title, NSString *value) {
@@ -765,19 +767,28 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
   interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
  }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack"};
- const int cheatOrder[]={CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,CHEAT_STEALTH,CHEAT_TEMPERATURE,
-  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_ULTRAHAND,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,
-  CHEAT_BUFF_TIME,CHEAT_AUTOBUILD,CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SLIP_PROOF,CHEAT_SWIM_SPEED};
+ rows[mods].sectionTitle=settings_text("物品","Items");
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度","显示信息","一击必杀","免疫燃烧","免疫冰冻","免疫雷电"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed","Enemy information","One-hit kill","Fire immunity","Freeze immunity","Electric immunity"};
+ const int cheatOrder[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
+  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
+  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_CRITICAL,CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
+  CHEAT_ENEMY_INFO,CHEAT_ONE_HIT,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
  for(int order=0;order<CHEAT_COUNT;order++){
   int c=cheatOrder[order];
   NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
    (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:nil;
   NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[@0,@1,@2,@3]:nil;
-  if(runtime_cheat_available(c))[rows addObject:settings_row(settings_text(cheatZh[c],cheatEn[c]),choices,values,
-   ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);})];
-  else [rows addObject:settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"))];
+  TOTKSettingRow *row=runtime_cheat_available(c)?settings_row(settings_text(cheatZh[c],cheatEn[c]),choices,values,
+   ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);}):
+   settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"));
+  row.cheatID=c;
+  if(c==CHEAT_HEALTH)row.sectionTitle=settings_text("玩家","Player");
+  else if(c==CHEAT_ENEMY_INFO)row.sectionTitle=settings_text("敌人","Enemies");
+  else if(c==CHEAT_ENERGY)row.sectionTitle=settings_text("世界","World");
+  else if(c==CHEAT_ULTRAHAND)row.sectionTitle=settings_text("其他","Other");
+  if(c==CHEAT_NOCLIP_SPEED&&runtime_cheat_available(c)){row.sliderMin=1;row.sliderMax=10;row.sliderStep=1;}
+  [rows addObject:row];
  }
  for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;
  if(vr_enabled()){   /* zeldaVR, its own page: the game's render resolution again (the display page's setting), camera, VR settings */
@@ -1002,9 +1013,9 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  NSMutableArray<NSView *> *pages=[NSMutableArray array];
  NSView *(^rowPage)(NSInteger)=^NSView *(NSInteger p){   /* the pages of rows: display, input, effects and (zeldaVR) VR */
   NSView *page=[[NSView alloc] initWithFrame:NSMakeRect(0,SETTINGS_BOTTOM,W,body)];NSUInteger k=0;
-  NSUInteger count=0;for(TOTKSettingRow *r in rows)if(r.page==p)count++;
+  NSUInteger count=0,sections=0;for(TOTKSettingRow *r in rows)if(r.page==p){count++;if(r.sectionTitle.length)sections++;}
   CGFloat rh=p==SETTINGS_PAGE_MODS?SETTINGS_ROW_H:rowH,rg=p==SETTINGS_PAGE_MODS?SETTINGS_GAP:gap;
-  CGFloat listH=count?count*(rh+rg)-rg:0;
+  CGFloat headingH=SETTINGS_SECTION_H+rg,listH=(count?count*(rh+rg)-rg:0)+sections*headingH,cursor=0;
   BOOL scrolling=p==SETTINGS_PAGE_MODS||listH>body;
   NSView *list=page;CGFloat listW=W;
   if(scrolling){
@@ -1017,7 +1028,14 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   }
   for(TOTKSettingRow *r in rows){
    if(r.page!=p)continue;
-   CGFloat y=scrolling?k*(rh+rg):body-(k+1)*rh-k*rg,rw=listW-28;k++;
+   if(r.sectionTitle.length){
+    NSTextField *heading=[NSTextField labelWithString:r.sectionTitle];heading.font=[NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+    heading.textColor=[NSColor colorWithCalibratedRed:0.7 green:0.95 blue:0.8 alpha:1];
+    heading.frame=NSMakeRect(20,cursor+4,listW-40,18);heading.identifier=@"cheats-section";heading.refusesFirstResponder=YES;
+    heading.accessibilityRole=NSAccessibilityHeadingRole;heading.accessibilityLabel=r.sectionTitle;
+    [list addSubview:heading];cursor+=headingH;
+   }
+   CGFloat y=scrolling?cursor:body-(k+1)*rh-k*rg,rw=listW-28;k++;cursor+=rh+rg;
    NSView *band=[[NSView alloc] initWithFrame:NSMakeRect(14,y,rw,rh)];band.wantsLayer=YES;
    band.layer.backgroundColor=[NSColor colorWithCalibratedWhite:0 alpha:0.28].CGColor;band.layer.cornerRadius=6;[list addSubview:band];
    NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
@@ -1427,7 +1445,11 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  if(g_settings_controller_active&&self.page!=SETTINGS_PAGE_BINDINGS&&self.page!=SETTINGS_PAGE_UPDATE&&
     self.controllerIndex>=0&&self.controllerIndex<(NSInteger)self.rows.count){
   NSView *row=self.controllerTargets[(NSUInteger)self.controllerIndex];
-  if(row.enclosingScrollView)[row scrollRectToVisible:NSInsetRect(row.bounds,0,-SETTINGS_GAP)];
+  if(row.enclosingScrollView){
+   NSView *document=row.enclosingScrollView.documentView;NSRect visible=NSInsetRect([row convertRect:row.bounds toView:document],0,-SETTINGS_GAP);
+   if(self.rows[(NSUInteger)self.controllerIndex].sectionTitle.length){visible.origin.y-=SETTINGS_SECTION_H+SETTINGS_GAP;visible.size.height+=SETTINGS_SECTION_H+SETTINGS_GAP;}
+   [document scrollRectToVisible:visible];
+  }
  }
 }
 /* The controller button of target i on the controller drawing (its targets follow the device switch), -1 none. */
@@ -1471,7 +1493,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   return;
  }
  TOTKSettingRow *r=self.rows[i];
- if(r.slider){if(select)return;NSSlider *s=(NSSlider *)r.control;s.intValue=MAX(r.sliderMin,MIN(r.sliderMax,s.intValue+step*5));}
+ if(r.slider){if(select)return;NSSlider *s=(NSSlider *)r.control;s.intValue=MAX(r.sliderMin,MIN(r.sliderMax,s.intValue+step*(r.sliderStep?r.sliderStep:5)));}
  else if(r.choices){
   NSPopUpButton *p=(NSPopUpButton *)r.control;NSInteger n=p.numberOfItems;if(n<2)return;
   NSInteger index=p.indexOfSelectedItem;if(index<0)index=0;

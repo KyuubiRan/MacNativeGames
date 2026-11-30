@@ -159,6 +159,8 @@ void *runtime_ns2_opus_ms_override(const char *name);   /* nn::codec Opus multis
 int runtime_handheld_mode(void);   /* TOTK_OPERATION_MODE=handheld (runtime/services.c) */
 void *runtime_input_override(const char *name);
 typedef struct { uint64_t buttons; int32_t lx,ly,rx,ry; int connected; } RuntimeGamepadState;
+/* Last merged gameplay sample, including keyboard remaps; reading never consumes controller edges. */
+void runtime_gameplay_input_read(RuntimeGamepadState *out);
 void runtime_gamepad_start(void);
 int runtime_gamepad_background_enabled(void);   /* Mac: saved opt-in; default off */
 void runtime_gamepad_background_set(int on);    /* main thread: apply and save */

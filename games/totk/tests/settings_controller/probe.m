@@ -27,7 +27,12 @@ static void finish_resize(void){
  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 }
 static NSInteger cheat_row(int id){
- return 4+(id==CHEAT_FAST_CHARGE?CHEAT_FAST_BOW:id>=CHEAT_FAST_BOW?id+1:id);
+ for(NSUInteger i=0;i<settingsPanel.rows.count;i++)if(settingsPanel.rows[i].cheatID==id)return (NSInteger)i;
+ CHECK(0);return 0;
+}
+static NSString *cheat_section(int id){
+ NSString *section=nil;for(TOTKSettingRow *row in settingsPanel.rows){if(row.sectionTitle.length)section=row.sectionTitle;if(row.cheatID==id)return section;}
+ CHECK(0);return nil;
 }
 @interface SettingsPreviewDelegate:NSObject<NSWindowDelegate>
 @end
@@ -95,16 +100,29 @@ int main(int argc,char **argv){@autoreleasepool{
  uint64_t dropBefore=runtime_now_ns();runtime_pickup_drop_committed();uint64_t dropAfter=runtime_now_ns();
  CHECK(runtime_pickup_auto_resume_time()>=dropBefore+3000000000ULL&&runtime_pickup_auto_resume_time()<=dropAfter+3000000000ULL);
  for(int c=0;c<CHEAT_COUNT;c++){
+  if(c==CHEAT_NOCLIP_SPEED){CHECK(runtime_cheat_value(c)==3);continue;} /* auxiliary speed has no Off value */
   CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=cheat_row(c);press(1ull<<14);CHECK(runtime_cheat_enabled(c));
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));
   runtime_cheat_available_set(c,1);CHECK(runtime_cheat_enabled(c));runtime_cheat_set(c,0);
  }
  /* Numbered cheat selections retain their integer value through native popup actions, controller cycling,
     availability changes and a settings reload. The legacy predicate stays boolean for every nonzero level. */
- CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&CHEAT_COUNT==19);
- CHECK(!strcmp(cheatFiles[CHEAT_HEALTH],"cheat-health.txt")&&!strcmp(cheatFiles[CHEAT_AUTOBUILD],"cheat-autobuild-free.txt"));
- CHECK([settingsPanel.rows[13].title isEqualToString:@"快速蓄力"]&&[settingsPanel.rows[14].title isEqualToString:@"快速拉弓"]);
- CHECK([settingsPanel.rows[13].control isKindOfClass:NSSwitch.class]);
+ CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&
+       CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_ENEMY_INFO==23&&
+       CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_COUNT==28);
+ const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
+  "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
+  "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
+  "cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt","cheat-critical.txt","cheat-shrine-unlock.txt","cheat-noclip.txt","cheat-noclip-speed.txt","cheat-enemy-info.txt"};
+ int oldValues[24];
+ for(int i=0;i<24;i++){
+  CHECK(!strcmp(cheatFiles[i],oldFiles[i]));oldValues[i]=i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED||i==CHEAT_NOCLIP_SPEED)?3:1;
+  runtime_cheat_set(i,oldValues[i]);atomic_store(&cheatRequested[i],0);atomic_store(&cheatEffective[i],0);
+ }
+ cheat_settings_load();for(int i=0;i<24;i++){CHECK(runtime_cheat_value(i)==oldValues[i]);runtime_cheat_set(i,i==CHEAT_NOCLIP_SPEED?3:0);}
+ CHECK(cheat_row(CHEAT_FAST_CHARGE)+1==cheat_row(CHEAT_FAST_BOW));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].title isEqualToString:@"快速蓄力"]&&[settingsPanel.rows[cheat_row(CHEAT_FAST_BOW)].title isEqualToString:@"快速拉弓"]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].control isKindOfClass:NSSwitch.class]);
  runtime_cheat_set(CHEAT_FAST_CHARGE,1);atomic_store(&cheatRequested[CHEAT_FAST_CHARGE],0);atomic_store(&cheatEffective[CHEAT_FAST_CHARGE],0);
  cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FAST_CHARGE));runtime_cheat_set(CHEAT_FAST_CHARGE,0);
  const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED},maximum[]={5,3,3};
@@ -142,6 +160,59 @@ int main(int argc,char **argv){@autoreleasepool{
  runtime_cheat_set(CHEAT_SLIP_PROOF,9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==1);CHECK(runtime_cheat_enabled(CHEAT_SLIP_PROOF)==1);
  runtime_cheat_set(CHEAT_SLIP_PROOF,-9);CHECK(runtime_cheat_value(CHEAT_SLIP_PROOF)==0);
  CHECK(runtime_cheat_value(-1)==0&&runtime_cheat_value(CHEAT_COUNT)==0&&runtime_cheat_switch(CHEAT_COUNT)==NULL);
+ /* Noclip's auxiliary speed keeps a1..10 value even while the mode is off; only the mode switch activates it. */
+ TOTKSettingRow *noclipSpeed=settingsPanel.rows[cheat_row(CHEAT_NOCLIP_SPEED)];
+ CHECK([noclipSpeed.control isKindOfClass:NSSlider.class]);CHECK(noclipSpeed.sliderMin==1&&noclipSpeed.sliderMax==10);
+ CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==3&&!runtime_cheat_enabled(CHEAT_NOCLIP));
+ NSSlider *speedSlider=(NSSlider *)noclipSpeed.control;CHECK(speedSlider.intValue==3);
+ runtime_cheat_set(CHEAT_NOCLIP,1);speedSlider.intValue=8;[noclipSpeed changed:speedSlider];
+ CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==8&&runtime_cheat_enabled(CHEAT_NOCLIP));
+ runtime_cheat_set(CHEAT_NOCLIP,0);CHECK(!runtime_cheat_enabled(CHEAT_NOCLIP));CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==8);
+ runtime_cheat_available_set(CHEAT_NOCLIP_SPEED,0);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==0);
+ runtime_cheat_available_set(CHEAT_NOCLIP_SPEED,1);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==8);
+ runtime_cheat_set(CHEAT_NOCLIP_SPEED,-10);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==1);
+ runtime_cheat_set(CHEAT_NOCLIP_SPEED,999);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==10);
+ runtime_cheat_set(CHEAT_NOCLIP_SPEED,3);[noclipSpeed refresh];settingsPanel.controllerIndex=cheat_row(CHEAT_NOCLIP_SPEED);
+ press(1ull<<12);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==2);press(1ull<<14);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==3);
+ for(int i=0;i<12;i++)press(1ull<<14);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==10);
+ for(int i=0;i<12;i++)press(1ull<<12);CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==1);
+ runtime_cheat_set(CHEAT_NOCLIP_SPEED,3);atomic_store(&cheatRequested[CHEAT_NOCLIP_SPEED],1);atomic_store(&cheatEffective[CHEAT_NOCLIP_SPEED],0);cheat_settings_load();
+ CHECK(runtime_cheat_value(CHEAT_NOCLIP_SPEED)==3);
+ NSString *speedFile=[@(argv[1]) stringByAppendingPathComponent:@"cheat-noclip-speed.txt"];
+ CHECK([[NSString stringWithContentsOfFile:speedFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"3\n"]);
+ /* Section headings are accessible plain labels, not settings, switches or controller destinations. Every cheat
+    retains its stable ID despite grouping, and every actual control maps directly to its native controller row. */
+ NSMutableArray<NSString *> *headings=[NSMutableArray array];NSMutableIndexSet *ids=[NSMutableIndexSet indexSet];
+ for(NSView *v in settingsPanel.modsScroll.documentView.subviews)if([v.identifier isEqualToString:@"cheats-section"]){
+  CHECK([v isKindOfClass:NSTextField.class]);NSTextField *heading=(NSTextField *)v;[headings addObject:heading.stringValue];
+  CHECK(!heading.editable&&!heading.selectable&&heading.refusesFirstResponder);CHECK(heading.action==NULL);
+  CHECK([heading.accessibilityRole isEqualToString:NSAccessibilityHeadingRole]);CHECK(![settingsPanel.controllerTargets containsObject:heading]);
+ }
+ NSArray<NSString *> *expectedHeadings=@[settings_text("物品","Items"),settings_text("玩家","Player"),settings_text("敌人","Enemies"),settings_text("世界","World"),settings_text("其他","Other")];
+ CHECK([headings isEqualToArray:expectedHeadings]);
+ CHECK(cheat_row(CHEAT_NOCLIP)+1==cheat_row(CHEAT_NOCLIP_SPEED));
+ CHECK(cheat_row(CHEAT_NOCLIP_SPEED)+1==cheat_row(CHEAT_ENEMY_INFO));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_ENEMY_INFO)].sectionTitle isEqualToString:settings_text("敌人","Enemies")]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_ENEMY_INFO)].title isEqualToString:settings_text("显示信息","Enemy information")]);
+ CHECK(cheat_row(CHEAT_ENEMY_INFO)<cheat_row(CHEAT_ENERGY));
+ CHECK(cheat_row(CHEAT_ENEMY_INFO)+1==cheat_row(CHEAT_ONE_HIT));
+ CHECK([cheat_section(CHEAT_ONE_HIT) isEqualToString:settings_text("敌人","Enemies")]);
+ const int immunities[]={CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY};
+ for(unsigned i=0;i<sizeof immunities/sizeof*immunities;i++)CHECK([cheat_section(immunities[i]) isEqualToString:settings_text("玩家","Player")]);
+ const int added[]={CHEAT_ONE_HIT,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY};
+ const char *addedFiles[]={"cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt"};
+ for(unsigned i=0;i<sizeof added/sizeof*added;i++){
+  CHECK(!strcmp(cheatFiles[added[i]],addedFiles[i]));runtime_cheat_set(added[i],1);atomic_store(&cheatRequested[added[i]],0);atomic_store(&cheatEffective[added[i]],0);
+  cheat_settings_load();CHECK(runtime_cheat_enabled(added[i]));runtime_cheat_set(added[i],0);
+ }
+ CHECK(!strcmp(cheatFiles[CHEAT_ENEMY_INFO],"cheat-enemy-info.txt"));
+ runtime_cheat_set(CHEAT_ENEMY_INFO,1);atomic_store(&cheatRequested[CHEAT_ENEMY_INFO],0);atomic_store(&cheatEffective[CHEAT_ENEMY_INFO],0);
+ cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_ENEMY_INFO));runtime_cheat_set(CHEAT_ENEMY_INFO,0);
+ for(NSUInteger i=0;i<settingsPanel.rows.count;i++){
+  TOTKSettingRow *row=settingsPanel.rows[i];CHECK(settingsPanel.controllerTargets[i]==row.control.superview);
+  if(row.cheatID>=0){CHECK(![ids containsIndex:(NSUInteger)row.cheatID]);[ids addIndex:(NSUInteger)row.cheatID];}
+ }
+ CHECK(ids.count==CHEAT_COUNT);
  /* A growing Cheats list scrolls within the game window, keeping title/tabs/footer fixed. Real D-pad navigation
     reaches the final toggle, wraps back to the top, and scrolls correctly when wrapping upward to the bottom. */
  CHECK(settingsPanel.frame.size.height<=window.contentView.bounds.size.height-8);
@@ -152,7 +223,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(settingsPanel.tabs.superview==settingsPanel&&settingsPanel.versionLabel.superview==settingsPanel);
  NSRect tabsFrame=settingsPanel.tabs.frame,footerFrame=settingsPanel.versionLabel.frame;
  g_settings_controller_active=YES;settingsPanel.controllerIndex=0;[settingsPanel controllerHighlight];CHECK(focused_mod_visible());
- for(NSUInteger i=1;i<settingsPanel.controllerTargets.count;i++)press(1ull<<15);
+ for(NSUInteger i=1;i<settingsPanel.controllerTargets.count;i++){press(1ull<<15);CHECK(settingsPanel.controllerIndex==(NSInteger)i);CHECK(focused_mod_visible());}
  CHECK(settingsPanel.controllerIndex==(NSInteger)settingsPanel.controllerTargets.count-1);CHECK(focused_mod_visible());
  CHECK(settingsPanel.modsScroll.contentView.bounds.origin.y>0);
  CHECK(NSEqualRects(settingsPanel.tabs.frame,tabsFrame)&&NSEqualRects(settingsPanel.versionLabel.frame,footerFrame));
