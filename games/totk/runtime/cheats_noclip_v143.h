@@ -3,7 +3,7 @@
    collision masks or retaining pointers to old rigid bodies. Native DebugMove's two velocity-reset services prevent
    accumulated falling/impulses. Off immediately stops applying overrides; scene teleports rebase the anchor.
    Input is the already merged gameplay sample, never another HID read. A ascends, B descends; left stick follows
-   the main camera yaw. Speed1..10 is2..20 metres/second, independent of render rate. */
+   the main camera yaw. Speed1..50 is2..100 metres/second, independent of render rate. */
 #include "cheats.h"
 #include <math.h>
 #if !TARGET_OS_IPHONE
@@ -20,7 +20,7 @@ static int noclip_xyz(const float p[3]){
 }
 static int noclip_step(float xyz[3],const RuntimeGamepadState *pad,const float right[2],float dt,int speed){
     if(!noclip_xyz(xyz)||!isfinite(dt)||dt<=0||dt>0.25f)return 0;
-    if(speed<1)speed=1;if(speed>10)speed=10;
+    if(speed<1)speed=1;if(speed>50)speed=50;
     float x=fmaxf(-1,fminf(1,pad->lx/32767.0f)),z=fmaxf(-1,fminf(1,pad->ly/32767.0f));
     float n=sqrtf(x*x+z*z);if(n<0.15f){x=0;z=0;}else{float amount=fminf(1,(n-0.15f)/0.85f);x=x/n*amount;z=z/n*amount;}
     float y=(float)!!(pad->buttons&1)-(float)!!(pad->buttons&2);
@@ -32,6 +32,16 @@ static int noclip_step(float xyz[3],const RuntimeGamepadState *pad,const float r
     memcpy(xyz,next,sizeof next);return 1;
 }
 static void noclip_player_update(void *player){
+    /* Detect an external teleport before this update's own collision/gravity resolution. Read only the current
+       parameter's freshly resolved actor, never a retained actor pointer from an older scene. */
+    uintptr_t beforeActor=0;float beforeXYZ[3];
+    if(noclipState.active&&runtime_cheat_enabled(CHEAT_NOCLIP)&&player&&noclipState.player==(uintptr_t)player){
+        uintptr_t currentActor=noclip_ptr(player,0x18);
+        if(currentActor&&currentActor==noclipState.actor){
+            memcpy(beforeXYZ,(const uint8_t *)currentActor+0x2b4,sizeof beforeXYZ);
+            if(noclip_xyz(beforeXYZ))beforeActor=currentActor;
+        }
+    }
     noclipNativeUpdate(player); /* keep the exact original simulation call before applying the free-flight pose */
     if(!runtime_cheat_enabled(CHEAT_NOCLIP)){noclipState.active=0;return;}
     uintptr_t actor=player?noclip_ptr(player,0x18):0;
@@ -49,7 +59,8 @@ static void noclip_player_update(void *player){
     if(!noclip_xyz(current)){noclipState.active=0;return;}
     for(unsigned i=0;i<9;i++)if(!isfinite(rot[i])||fabsf(rot[i])>2){noclipState.active=0;return;}
     uint64_t now=runtime_now_ns();float dt=0;
-    float drift=0;for(unsigned i=0;i<3;i++){float d=current[i]-noclipState.xyz[i];drift+=d*d;}
+    const float *observed=beforeActor==actor?beforeXYZ:current;
+    float drift=0;for(unsigned i=0;i<3;i++){float d=observed[i]-noclipState.xyz[i];drift+=d*d;}
     if(!noclipState.active||noclipState.player!=(uintptr_t)player||noclipState.actor!=actor||
        now<noclipState.at||now-noclipState.at>250000000ULL||drift>625){
         memcpy(noclipState.xyz,current,sizeof current);
@@ -91,6 +102,6 @@ static void cheats_noclip_install(Module *m){
     noclipStopController=(void *)(m->base+0x1bcc5f8);noclipStopBody=(void *)(m->base+0xbd3b70);
     if(ok)ok=cheat_hook_call(m,noclipSites[0],0x940018f8,(void *)noclip_player_update,NULL,0);
     runtime_cheat_available_set(CHEAT_NOCLIP,ok);runtime_cheat_available_set(CHEAT_NOCLIP_SPEED,ok);
-    fprintf(stderr,"[cheats] 1.4.3 Player noclip/free flight=%d (speed1..10; native force transform and velocity resets; default off)\n",ok);
+    fprintf(stderr,"[cheats] 1.4.3 Player noclip/free flight=%d (speed1..50; native force transform and velocity resets; default off)\n",ok);
 }
 #endif

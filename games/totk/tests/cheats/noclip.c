@@ -52,7 +52,7 @@ static void setup(void){
  const float rot[9]={1,0,0,0,1,0,0,0,1};memcpy(actor+0x2c0,rot,sizeof rot);
  set_position(0,-1);set_position(1,100);set_position(2,0);
  noclipState.active=0;clockValue=1000000000;capture=0;input=(RuntimeGamepadState){.connected=1};gravity=0;wall=0;
- wanted[CHEAT_NOCLIP]=1;wanted[CHEAT_NOCLIP_SPEED]=3;g_vr_cam.cam=0;
+ wanted[CHEAT_NOCLIP]=1;wanted[CHEAT_NOCLIP_SPEED]=10;g_vr_cam.cam=0;
 }
 int main(int argc,char **argv){
  CHECK(argc==2);FILE *f=fopen(argv[1],"rb");CHECK(f);fseek(f,0,SEEK_END);size_t size=ftell(f);rewind(f);void *image=malloc(size);CHECK(image&&fread(image,1,size,f)==size);fclose(f);
@@ -65,22 +65,27 @@ int main(int argc,char **argv){
  noclipStopController=stop_controller;noclipStopBody=stop_body;noclipForceMatrix=warp;
  sys_icache_invalidate(m.base,m.size);pthread_jit_write_protect_np(1);
  void (*tick)(void *)=(void *)(m.base+0x44607c);
- /* Identical travel at30/60/120Hz, all10 speeds. Original collision/gravity run every frame; independent anchor wins. */
+ /* Identical travel at30/60/120Hz, all50 speeds. Original collision/gravity run every frame; independent anchor wins. */
  const unsigned fps[]={30,60,120};
- for(unsigned mode=0;mode<3;mode++)for(int speed=1;speed<=10;speed++){
+ for(unsigned mode=0;mode<3;mode++)for(int speed=1;speed<=50;speed++){
   setup();wanted[CHEAT_NOCLIP_SPEED]=speed;tick(player);input.lx=32767;gravity=0.1f;wall=1;
   uint64_t start=clockValue;
   for(unsigned frame=1;frame<=fps[mode];frame++){clockValue=start+(uint64_t)frame*1000000000ULL/fps[mode];tick(player);}
   CHECK(fabsf(position(0)-(-1+2.0f*speed))<0.001f);CHECK(fabsf(position(1)-100)<0.001f);
  }
- setup();tick(player);input.buttons=1;clockValue+=100000000;tick(player);CHECK(fabsf(position(1)-100.6f)<0.0001f);
+ /* At maximum speed the collision result can be farther than25m from the free-flight anchor. It must not be
+    mistaken for a scene teleport: the pre-update actor remains at the previous forced pose. */
+ setup();wanted[CHEAT_NOCLIP_SPEED]=50;tick(player);input.lx=32767;wall=1;gravity=5;
+ for(unsigned frame=0;frame<40;frame++){clockValue+=25000000;tick(player);}
+ CHECK(fabsf(position(0)-99)<0.001f);CHECK(fabsf(position(1)-100)<0.001f);
+ setup();tick(player);input.buttons=1;clockValue+=100000000;tick(player);CHECK(fabsf(position(1)-102)<0.0001f);
  input.buttons=2;clockValue+=100000000;tick(player);CHECK(fabsf(position(1)-100)<0.0001f);
  input.buttons=3;clockValue+=100000000;tick(player);CHECK(fabsf(position(1)-100)<0.0001f);
  /* Camera-relative forward/right, diagonal normalization, dead zone and input capture. */
  const float cam[12]={0,0,1,0,0,1,0,0,-1,0,0,0};memcpy(camera+8,cam,sizeof cam);g_vr_cam.cam=(uintptr_t)camera;
- input.buttons=0;input.ly=32767;clockValue+=100000000;tick(player);CHECK(fabsf(position(0)-(-0.4f))<0.0001f);
+ input.buttons=0;input.ly=32767;clockValue+=100000000;tick(player);CHECK(fabsf(position(0)-1)<0.0001f);
  float before[3]={position(0),position(1),position(2)};input.lx=32767;input.buttons=1;clockValue+=100000000;tick(player);
- float delta=0;for(unsigned i=0;i<3;i++){float d=position(i)-before[i];delta+=d*d;}CHECK(fabsf(sqrtf(delta)-0.6f)<0.0001f);
+ float delta=0;for(unsigned i=0;i<3;i++){float d=position(i)-before[i];delta+=d*d;}CHECK(fabsf(sqrtf(delta)-2)<0.0001f);
  before[0]=position(0);before[1]=position(1);before[2]=position(2);capture=1;clockValue+=100000000;tick(player);
  for(unsigned i=0;i<3;i++)CHECK(position(i)==before[i]);capture=0;input=(RuntimeGamepadState){.connected=1,.lx=100};clockValue+=100000000;tick(player);
  for(unsigned i=0;i<3;i++)CHECK(position(i)==before[i]);
@@ -89,6 +94,14 @@ int main(int argc,char **argv){
  set_position(1,200);clockValue+=1000000000;tick(player);CHECK(position(1)==200);
  unsigned count=warps;wanted[CHEAT_NOCLIP]=0;gravity=1;clockValue+=16000000;tick(player);CHECK(warps==count&&position(1)==199&&!noclipState.active);
  wanted[CHEAT_NOCLIP]=1;gravity=0;clockValue+=16000000;tick(player);CHECK(position(1)==199);
+ /* Actor/player replacement must resolve the current parameter again; stale saved identities are comparisons,
+    never memory to read. A deliberately invalid old identity would fault if the retained pointer were touched. */
+ for(unsigned identity=0;identity<2;identity++){
+  setup();tick(player);set_position(0,800);
+  if(identity==0)noclipState.actor=1;else noclipState.player=1;
+  count=warps;clockValue+=16000000;tick(player);CHECK(warps==count+1);CHECK(position(0)==800);
+  CHECK(noclipState.actor==(uintptr_t)actor&&noclipState.player==(uintptr_t)player);
+ }
  /* NPC/foreign components, events, missing physics and invalid matrices are never moved. */
  for(unsigned mode=0;mode<5;mode++){
   setup();if(mode==0)ptr(components,0x3a8,NULL);if(mode==1)ptr(components,0x3a8,actor);
@@ -97,9 +110,9 @@ int main(int argc,char **argv){
  }
  float xyz[3]={0},right[2]={1,0};input=(RuntimeGamepadState){.connected=1,.lx=32767};
  CHECK(!noclip_step(xyz,&input,right,-1,3)&&!noclip_step(xyz,&input,right,NAN,3)&&!noclip_step(xyz,&input,right,1,3));
- xyz[0]=99999.0f;CHECK(!noclip_step(xyz,&input,right,0.25f,10)&&xyz[0]==99999.0f);xyz[0]=0;
+ xyz[0]=99999.0f;CHECK(!noclip_step(xyz,&input,right,0.25f,50)&&xyz[0]==99999.0f);xyz[0]=0;
  CHECK(noclip_step(xyz,&input,right,0.1f,0)&&fabsf(xyz[0]-0.2f)<0.0001f);xyz[0]=0;
- CHECK(noclip_step(xyz,&input,right,0.1f,99)&&fabsf(xyz[0]-2)<0.0001f);
+ CHECK(noclip_step(xyz,&input,right,0.1f,99)&&fabsf(xyz[0]-10)<0.0001f);
  pthread_jit_write_protect_np(0);const unsigned corrupts[]={0x446080,0x44c460,0x45ce84,0x45cf08,0xbd3bbc,0x1bcc610};
  for(unsigned i=0;i<sizeof corrupts/sizeof *corrupts;i++){
   memset(m.base,0,m.size);memcpy(m.base,image,size);cheatStubTop=0;word(m.base,corrupts[i],0xd503201f);cheats_noclip_install(&m);
@@ -107,5 +120,5 @@ int main(int argc,char **argv){
  }
  memset(m.base,0,m.size);memcpy(m.base,image,size);cheatStubTop=m.patch_off;cheats_noclip_install(&m);CHECK(!available[CHEAT_NOCLIP]);
  CHECK(updates>=warps&&stops==warps&&bodyStops==warps);
- free(image);munmap(m.base,m.size);printf("PASS: %u native noclip assertions (installed frame BL,original-update ordering,force-pose collision/gravity boundaries,speed1..10 at30/60/120Hz,camera/A/B/diagonal/deadzone,capture,pause/scene rebase,off restoration,Player-only,guards). No gameplay.\n",checks);return 0;
+ free(image);munmap(m.base,m.size);printf("PASS: %u native noclip assertions (installed frame BL,original-update ordering,force-pose collision/gravity boundaries,speed1..50 at30/60/120Hz,fast wall/gravity rebase,camera/A/B/diagonal/deadzone,capture,pause/scene rebase,off restoration,Player-only,guards). No gameplay.\n",checks);return 0;
 }

@@ -755,27 +755,30 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
  [rows addObjectsFromArray:settings_effect_rows()];
  for(NSUInteger i=0;i<rows.count;i++)rows[i].page=i<display?SETTINGS_PAGE_DISPLAY:i<input?SETTINGS_PAGE_INPUT:i<users?SETTINGS_PAGE_USERS:SETTINGS_PAGE_EFFECTS;
  NSUInteger mods=rows.count;
+ NSMutableArray<TOTKSettingRow *> *pickupRows=[NSMutableArray array];
  if(runtime_pickup_available()){
-  [rows addObject:settings_row(settings_text("自动拾取","Auto pickup"),nil,nil,
+  [pickupRows addObject:settings_row(settings_text("自动拾取","Auto pickup"),nil,nil,
    ^int{return runtime_pickup_setting(3);},^(int v){runtime_pickup_setting_set(3,v);})];
-  [rows addObject:settings_row(settings_text("长按拾取","Hold pickup"),nil,nil,
+  [pickupRows addObject:settings_row(settings_text("长按拾取","Hold pickup"),nil,nil,
    ^int{return runtime_pickup_setting(0);},^(int v){runtime_pickup_setting_set(0,v);})];
   TOTKSettingRow *hold=settings_row(settings_text("长按触发时间（毫秒）","Hold threshold (ms)"),nil,nil,
    ^int{return runtime_pickup_setting(1);},^(int v){runtime_pickup_setting_set(1,v);});
-  hold.sliderMin=50;hold.sliderMax=300;[rows addObject:hold];
+  hold.sliderMin=50;hold.sliderMax=300;[pickupRows addObject:hold];
   TOTKSettingRow *interval=settings_row(settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),nil,nil,
    ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
-  interval.sliderMin=20;interval.sliderMax=100;[rows addObject:interval];
- }else [rows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- rows[mods].sectionTitle=settings_text("物品","Items");
- const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度","显示信息","一击必杀","免疫燃烧","免疫冰冻","免疫雷电"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed","Enemy information","One-hit kill","Fire immunity","Freeze immunity","Electric immunity"};
- const int cheatOrder[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
-  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
-  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_CRITICAL,CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
-  CHEAT_ENEMY_INFO,CHEAT_ONE_HIT,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
- for(int order=0;order<CHEAT_COUNT;order++){
+  interval.sliderMin=20;interval.sliderMax=100;[pickupRows addObject:interval];
+ }else [pickupRows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
+ pickupRows.firstObject.sectionTitle=settings_text("物品","Items");
+ const char *const cheatZh[]={"无限耐久","无限食物","无限弓箭","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity"};
+ const int cheatOrder[]={CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
+  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
+  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_CRITICAL,
+  CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
+  CHEAT_ONE_HIT,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
+ for(unsigned order=0;order<sizeof cheatOrder/sizeof *cheatOrder;order++){
   int c=cheatOrder[order];
+  if(c==CHEAT_PICKUP_MULTIPLIER)[rows addObjectsFromArray:pickupRows];
   NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
    (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:nil;
   NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[@0,@1,@2,@3]:nil;
@@ -783,11 +786,11 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
    ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);}):
    settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"));
   row.cheatID=c;
-  if(c==CHEAT_HEALTH)row.sectionTitle=settings_text("玩家","Player");
-  else if(c==CHEAT_ENEMY_INFO)row.sectionTitle=settings_text("敌人","Enemies");
+  if(c==CHEAT_NOCLIP)row.sectionTitle=settings_text("玩家","Player");
+  else if(c==CHEAT_ONE_HIT)row.sectionTitle=settings_text("敌人","Enemies");
   else if(c==CHEAT_ENERGY)row.sectionTitle=settings_text("世界","World");
   else if(c==CHEAT_ULTRAHAND)row.sectionTitle=settings_text("其他","Other");
-  if(c==CHEAT_NOCLIP_SPEED&&runtime_cheat_available(c)){row.sliderMin=1;row.sliderMax=10;row.sliderStep=1;}
+  if(c==CHEAT_NOCLIP_SPEED&&runtime_cheat_available(c)){row.sliderMin=1;row.sliderMax=50;row.sliderStep=1;}
   [rows addObject:row];
  }
  for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;

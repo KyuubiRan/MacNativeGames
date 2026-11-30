@@ -97,10 +97,11 @@ class Extraction(unittest.TestCase):
 
     def test_v143_cheat_hook_windows_are_reserved(self):
         found = offsets('v143')
-        for site in (0x1b691e0, 0x31e44c, 0x446080, 0x7b8ba8,
+        for site in (0x1b691e0, 0x31e44c, 0x446080, 0x440394, 0x441484, 0x44058c,
                      0x1d015fc, 0x2181600, 0x7113d4, 0x20bf52c, 0x20bfcec,
                      0x2125b78, 0x2178c04, 0x21832a0, *range(0x306594, 0x3065ac, 4)):
             self.assertIn(site, found, f'1.4.3 native cheat hook {site:#x} must reject overlapping mods')
+        self.assertNotIn(0x7b8ba8, found)  # removed enemy-info patch leaves native UI untouched
 
     def test_a_cut_keeps_its_length(self):
         found = {site.offset: site for site in patch_sites.sites('v0', BUILD_ID_V0)}
