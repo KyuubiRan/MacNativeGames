@@ -24,6 +24,9 @@ def offsets(version, build_id=None):
 
 
 class Extraction(unittest.TestCase):
+    def test_v143_arrow_homing_entry_is_reserved(self):
+        self.assertIn(0x1d22a54, offsets('v143'))
+
     def test_every_version_resolves_all_of_its_game_addr_names(self):
         patch_sites._unresolved.clear()
         for version in patch_sites.VERSIONS:
