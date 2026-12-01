@@ -293,6 +293,7 @@ static void settings_pointer_used(void);
 @property(copy) int (^get)(void);
 @property(copy) void (^set)(int value);
 @property(copy) NSString *(^firstTitle)(void);   /* a first choice whose text changes (auto: the controller it sees) */
+@property(copy) NSString *(^valueText)(int value); /* optional multiplier text for a slider */
 @property int sliderMin, sliderMax, sliderStep;  /* a slider when sliderMax > sliderMin; controller step defaults to5 */
 @property NSInteger page;                        /* SETTINGS_PAGE_DISPLAY, _INPUT, _EFFECTS or _VR */
 @property(strong) NSControl *control;
@@ -307,13 +308,14 @@ static void settings_pointer_used(void);
  int v=[sender isKindOfClass:NSSlider.class]?((NSSlider *)sender).intValue:[sender isKindOfClass:NSSwitch.class]?((NSSwitch *)sender).state==NSControlStateValueOn:
   self.values[(NSUInteger)MAX(0,((NSPopUpButton *)sender).indexOfSelectedItem)].intValue;
  if(self.set)self.set(v);
- if(self.valueLabel)self.valueLabel.stringValue=[NSString stringWithFormat:@"%d",v];
+ if(self.slider&&self.valueText)((NSSlider *)sender).intValue=v;
+ if(self.valueLabel)self.valueLabel.stringValue=self.valueText?self.valueText(v):[NSString stringWithFormat:@"%d",v];
  [self.control.window makeFirstResponder:self.control.window.contentView];   /* key 1 and Esc keep reaching the window */
  settings_refresh_all();   /* a pick may change another row (frame lock / interpolation) */
 }
 -(void)refresh{
  int v=self.get?self.get():0;
- if(self.slider){NSSlider *s=(NSSlider *)self.control;if(s.intValue!=v)s.intValue=v;self.valueLabel.stringValue=[NSString stringWithFormat:@"%d",v];return;}
+ if(self.slider){NSSlider *s=(NSSlider *)self.control;if(s.intValue!=v)s.intValue=v;self.valueLabel.stringValue=self.valueText?self.valueText(v):[NSString stringWithFormat:@"%d",v];return;}
  if(!self.choices){((NSSwitch *)self.control).state=v?NSControlStateValueOn:NSControlStateValueOff;return;}
  NSPopUpButton *p=(NSPopUpButton *)self.control;
  if(self.firstTitle&&p.numberOfItems){NSString *t=self.firstTitle();if(![[p itemAtIndex:0].title isEqualToString:t])[p itemAtIndex:0].title=t;}
@@ -369,6 +371,15 @@ static TOTKSettingRow *settings_sensitivity_row(void) {
  if(runtime_mouse_sensitivity_locked())return settings_fixed(t,[NSString stringWithFormat:@"%d",runtime_mouse_sensitivity()]);
  TOTKSettingRow *r=settings_row(t,nil,nil,^int{return runtime_mouse_sensitivity();},^(int v){runtime_mouse_sensitivity_set(v);});
  r.sliderMin=1;r.sliderMax=100;return r;
+}
+/* Tenths map a one-step controller adjustment to0.1x; the game applies this after its own camera options. */
+static TOTKSettingRow *settings_turn_sensitivity_row(int source){
+ NSString *title=source==RUNTIME_TURN_GYRO?settings_text("陀螺仪转向灵敏度","Gyro turn sensitivity"):settings_text("摇杆转向灵敏度","Stick turn sensitivity");
+ if(!runtime_turn_sensitivity_available())return settings_fixed(title,settings_text("这个版本没有","Not in this version"));
+ TOTKSettingRow *r=settings_row(title,nil,nil,^int{return runtime_turn_sensitivity(source);},^(int v){runtime_turn_sensitivity_set(source,v);});
+ r.sliderMin=5;r.sliderMax=50;r.sliderStep=1;
+ r.valueText=^NSString *(int v){return [NSString stringWithFormat:@"%.1f×",v/10.0];};
+ return r;
 }
 /* Auto's text: the type it takes the connected controller for (runtime/gamepad.m). */
 static NSString *settings_pad_auto_text(void) {
@@ -726,9 +737,11 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
  [rows addObject:settings_row(settings_text("鼠标操作（视角、按键）","Mouse (camera, buttons)"),nil,nil,
   ^int{return runtime_mouse_enabled();},^(int v){runtime_mouse_set(v);})];
  [rows addObject:settings_sensitivity_row()];
+ [rows addObject:settings_turn_sensitivity_row(RUNTIME_TURN_STICK)];
  [rows addObject:settings_feedback_row(0)];
  [rows addObject:settings_gain_row()];
  [rows addObject:settings_feedback_row(1)];
+ [rows addObject:settings_turn_sensitivity_row(RUNTIME_TURN_GYRO)];
  NSUInteger input=rows.count;
  /* User (runtime/users.h, docs/users.md): the user this run opened with, and the one the next launch gets — the save
     area is named after the user's id, so another user plays on their own saves. A running game keeps its user. */
@@ -769,10 +782,10 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   interval.sliderMin=20;interval.sliderMax=100;[pickupRows addObject:interval];
  }else [pickupRows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
  pickupRows.firstObject.sectionTitle=settings_text("物品","Items");
- const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing"};
+ const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity"};
  const int cheatOrder[]={CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
-  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
+  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_FALL_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
   CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ARROW_HOMING,CHEAT_CRITICAL,
   CHEAT_PICKUP_FULL,CHEAT_STACK_LIMIT,CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
   CHEAT_ONE_HIT,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};

@@ -24,8 +24,15 @@ def offsets(version, build_id=None):
 
 
 class Extraction(unittest.TestCase):
-    def test_v143_arrow_homing_entry_is_reserved(self):
-        self.assertIn(0x1d22a54, offsets('v143'))
+    def test_v143_native_camera_sensitivity_sites_are_reserved(self):
+        found=offsets('v143')
+        for site in (0x18ebb4,0x191b84,0x1bd3528,0x23beae8,0x23bed4c,0x23c0ad8,0x23c0c4c,0x23d3128,0x23d32b8):
+            self.assertIn(site,found)
+        self.assertNotIn(0x1f9ae4c,found)
+        self.assertNotIn(0x221f1e0,found)
+
+    def test_v143_arrow_homing_acquisition_and_refresh_sites_are_reserved(self):
+        self.assertTrue({0x1d1f0c8, 0x1d22a54} <= offsets('v143'))
 
     def test_every_version_resolves_all_of_its_game_addr_names(self):
         patch_sites._unresolved.clear()

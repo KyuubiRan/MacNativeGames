@@ -121,6 +121,21 @@ static int fakeSensitivity = 50, fakeSensitivityLocked;
 int runtime_mouse_sensitivity(void) { return fakeSensitivity; }
 int runtime_mouse_sensitivity_locked(void) { return fakeSensitivityLocked; }
 void runtime_mouse_sensitivity_set(int sensitivity) { fakeSensitivity = sensitivity; }
+static int fakeTurnSensitivity[RUNTIME_TURN_COUNT]={10,10};
+int runtime_turn_sensitivity(int source){return fakeTurnSensitivity[source];}
+void runtime_turn_sensitivity_set(int source,int tenths){fakeTurnSensitivity[source]=tenths;}
+int runtime_turn_sensitivity_available(void){return 1;}
+/* Optional native hooks are absent in this frontend-only fixture. */
+int runtime_camera_distance_available(void){return 0;}
+int runtime_camera_distance_cm(void){return 0;}
+void runtime_camera_distance_set(int cm){(void)cm;}
+int runtime_pickup_available(void){return 0;}
+int runtime_pickup_setting(int setting){(void)setting;return 0;}
+void runtime_pickup_setting_set(int setting,int value){(void)setting;(void)value;}
+int runtime_cheat_available(int id){(void)id;return 0;}
+int runtime_cheat_value(int id){(void)id;return 0;}
+void runtime_cheat_set(int id,int value){(void)id;(void)value;}
+void runtime_gamepad_focus(int focused){(void)focused;}
 void runtime_gamepad_clear(void) {}
 static char savedName[64], savedWord[16];
 void runtime_setting_save(const char *name, const char *word, const char *what) {
@@ -903,7 +918,7 @@ int main(int argc, const char **argv) { @autoreleasepool {
     settingsPanel.versionLabel.stringValue = versionText; settingsPanel.versionLabel.frame = NSMakeRect(18, 9, 230, 16);
     [settingsPanel selectPage:SETTINGS_PAGE_INPUT];
     assert(contribute.hidden && starButton.hidden);   /* the first page only */
-    assert(settingsPanel.rows.count == 8 && !settingsPanel.pages[SETTINGS_PAGE_INPUT].hidden && settingsPanel.pages[SETTINGS_PAGE_DISPLAY].hidden);
+    assert(settingsPanel.rows.count == 10 && !settingsPanel.pages[SETTINGS_PAGE_INPUT].hidden && settingsPanel.pages[SETTINGS_PAGE_DISPLAY].hidden);
     assert(settingsPanel.tabs.selectedSegment == SETTINGS_PAGE_INPUT);
     press(18); press(18); assert(settingsOpen && settingsPanel.page == SETTINGS_PAGE_INPUT);
 
@@ -916,6 +931,14 @@ int main(int argc, const char **argv) { @autoreleasepool {
     press(18); fakeSensitivityLocked = 1; press(18);
     assert(!menu(@"Mouse sensitivity").enabled && [menu(@"Mouse sensitivity").titleOfSelectedItem isEqualToString:@"30"]);
     press(18); fakeSensitivityLocked = 0; fakeSensitivity = 50; press(18); assert(settingsOpen);
+    for(int source=0;source<RUNTIME_TURN_COUNT;source++){
+        TOTKSettingRow *turn=row(source?@"Gyro turn sensitivity":@"Stick turn sensitivity");
+        assert(turn.sliderMin==5&&turn.sliderMax==50&&turn.sliderStep==1);
+        assert([turn.valueLabel.stringValue isEqualToString:@"1.0×"]);
+        NSSlider *turnSlider=(NSSlider *)turn.control;turnSlider.doubleValue=37.2;[turn changed:turnSlider];
+        assert(fakeTurnSensitivity[source]==37&&turnSlider.doubleValue==37);
+        assert([turn.valueLabel.stringValue isEqualToString:@"3.7×"]);
+    }
 
     /* The bottom line: the version in the bottom-left corner (not in the overlay box), no key hints, no buttons on the
        settings pages, a small margin under the last row. */

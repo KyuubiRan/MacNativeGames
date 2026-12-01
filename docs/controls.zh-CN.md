@@ -69,6 +69,7 @@ west = y
 - **手柄类型：** 自动（会写出认出的手柄，如“自动（PlayStation）”）、Xbox、PlayStation、Switch。Xbox 和 PlayStation 按位置映射面键，Switch 按标签。记在 `controls.txt` 旁边的 `controller-type.txt`；通用 HID 手柄保持 Switch 式。游戏里提示的按键图标不跟着变（见 `make_button_icons.py`）。
 - **DualSense 拉弓扳机（R2）：** 开 / 关（见上面“DualSense 自适应扳机”；旷野之息 1.9.0 和王国之泪 1.4.3）。
 - **鼠标操作：** 鼠标模式开 / 关，以及 **鼠标灵敏度**，1 到 100 的滑块（见上面“鼠标”）。
+- **摇杆转向灵敏度、陀螺仪转向灵敏度（王国之泪1.4.3，Mac）：** 两个独立倍率，0.5×～5.0×，每步0.1，默认1.0×；在游戏原有灵敏度上继续调整，立即生效并分别保存在 `turn-stick-sensitivity.txt` 和 `turn-gyro-sensitivity.txt`。手柄左右每次调整0.1。
 - **震动、震动强度（0.5× 到 4×）和体感瞄准：** 见上面“震动”和“体感瞄准”。
 
 画面效果（没写游戏的是王国之泪 1.4.3；除非另有说明，每项立即生效）：

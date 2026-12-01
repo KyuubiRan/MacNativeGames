@@ -5,6 +5,32 @@ _homing_resolve_fixture:
     mov x1,x8
     b _homing_resolve_mock
 
+/* Enter the native preparation function at its affiliation gate. The search and no-search
+   exits return through x28 after native calls have replaced LR. */
+.globl _homing_acquire_fixture
+_homing_acquire_fixture:
+    sub sp,sp,#0x100
+    stp x29,x30,[sp,#0xb0]
+    stp x20,x19,[sp,#0xc0]
+    stp x22,x21,[sp,#0xd0]
+    stp x28,x27,[sp,#0xe0]
+    add x29,sp,#0xa0
+    mov x16,x0
+    mov x21,x1
+    mov x19,x2
+    mov x20,x3
+    mov x22,x4
+    mov x0,x5
+    adr x28,1f
+    br x16
+1:
+    ldp x28,x27,[sp,#0xe0]
+    ldp x22,x21,[sp,#0xd0]
+    ldp x20,x19,[sp,#0xc0]
+    ldp x29,x30,[sp,#0xb0]
+    add sp,sp,#0x100
+    ret
+
 /* Run the real initialization flag branch and target-copy block with its native live registers. */
 .globl _homing_init_fixture
 _homing_init_fixture:

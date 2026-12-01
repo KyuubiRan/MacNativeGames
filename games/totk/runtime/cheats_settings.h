@@ -9,7 +9,7 @@ static const char *const cheatFiles[CHEAT_COUNT]={"cheat-durability.txt","cheat-
     "cheat-pickup-multiplier.txt","cheat-move-speed.txt","cheat-slip-proof.txt","cheat-swim-speed.txt","cheat-fast-charge.txt",
     "cheat-critical.txt","cheat-shrine-unlock.txt","cheat-noclip.txt","cheat-noclip-speed.txt",NULL,
     "cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt","cheat-gloom-immunity.txt",
-    "cheat-pickup-full.txt","cheat-stack-limit.txt","cheat-arrow-homing.txt"};
+    "cheat-pickup-full.txt","cheat-stack-limit.txt","cheat-arrow-homing.txt","cheat-fall-immunity.txt"};
 static int cheat_valid(int i){return i>=0&&i<CHEAT_COUNT&&cheatFiles[i]!=NULL;}
 static int cheat_min_value(int i){return i==CHEAT_NOCLIP_SPEED?1:0;}
 static int cheat_max_value(int i){return i==CHEAT_NOCLIP_SPEED?50:i==CHEAT_PICKUP_MULTIPLIER?5:(i==CHEAT_MOVE_SPEED||i==CHEAT_SWIM_SPEED||i==CHEAT_STACK_LIMIT)?3:1;}

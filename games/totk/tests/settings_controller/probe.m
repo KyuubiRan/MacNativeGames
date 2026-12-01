@@ -87,11 +87,53 @@ int main(int argc,char **argv){@autoreleasepool{
  hidPad.buttons=0;refresh_gamepads();runtime_gamepad_read(&out);
  mode=0;
  hidPad=(HIDPadState){0};runtime_gamepad_clear();
+ /* Independent camera settings: decimal persistence, every0.1 step, strict validation and native float words. */
+ CHECK(runtime_turn_sensitivity(0)==10&&runtime_turn_sensitivity(1)==10&&!runtime_turn_sensitivity_available());
+ CHECK(runtime_turn_sensitivity(-1)==10&&runtime_turn_sensitivity(RUNTIME_TURN_COUNT)==10);
+ CHECK(!runtime_turn_sensitivity_word(-1)&&!runtime_turn_sensitivity_word(RUNTIME_TURN_COUNT));
+ const char *badTurn[]={"","nan","inf","-inf","0.4","5.1","1.01","2.45","1junk","1.0 junk","0","-1","1.0000001"};
+ for(unsigned i=0;i<sizeof badTurn/sizeof*badTurn;i++)CHECK(!turn_sensitivity_parse(badTurn[i]));
+ CHECK(turn_sensitivity_parse(" \t0.5\n")==5&&turn_sensitivity_parse("5.0")==50&&turn_sensitivity_parse("1")==10);
+ for(int source=0;source<RUNTIME_TURN_COUNT;source++)for(int value=5;value<=50;value++){
+  runtime_turn_sensitivity_set(source,value);CHECK(runtime_turn_sensitivity(source)==value);
+  uint32_t word=atomic_load(runtime_turn_sensitivity_word(source));float multiplier;memcpy(&multiplier,&word,4);
+  CHECK(multiplier==value/10.0f);
+  NSString *file=[@(argv[1]) stringByAppendingPathComponent:@(turnSensitivityFiles[source])];
+  NSString *text=[NSString stringWithFormat:@"%d.%d\n",value/10,value%10];
+  CHECK([[NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] isEqualToString:text]);
+ }
+ runtime_turn_sensitivity_set(0,12);runtime_turn_sensitivity_set(1,34);
+ runtime_turn_sensitivity_set(0,4);runtime_turn_sensitivity_set(1,51);runtime_turn_sensitivity_set(-1,20);
+ CHECK(runtime_turn_sensitivity(0)==12&&runtime_turn_sensitivity(1)==34);
+ turn_sensitivity_store(0,10);turn_sensitivity_store(1,10);turn_sensitivity_load();
+ CHECK(runtime_turn_sensitivity(0)==12&&runtime_turn_sensitivity(1)==34);
+ NSString *stickFile=[@(argv[1]) stringByAppendingPathComponent:@(turnSensitivityFiles[0])];
+ CHECK([@"nan\n" writeToFile:stickFile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+ turn_sensitivity_load();CHECK(runtime_turn_sensitivity(0)==10&&runtime_turn_sensitivity(1)==34);
+ runtime_turn_sensitivity_set(0,10);runtime_turn_sensitivity_set(1,10);
+ CHECK(!settings_turn_sensitivity_row(0).set);runtime_turn_sensitivity_available_set(1);
  runtime_pickup_available_set(1);
  for(int c=0;c<CHEAT_COUNT;c++)runtime_cheat_available_set(c,1);
  settings_controller_tick(pad(0),NO,YES,0);settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,0.1);CHECK(settingsOpen&&textCapture==1);
  CHECK(settingsPanel.controllerTargets.count==settingsPanel.rows.count+(settingsPanel.page==SETTINGS_PAGE_DISPLAY?settingsPanel.displayButtons.count:0));   /* the display page: its buttons after the rows */
  CHECK(runtime_pickup_setting(0)==0&&runtime_pickup_setting(1)==100&&runtime_pickup_setting(2)==50);
+ [settingsPanel selectPage:SETTINGS_PAGE_INPUT];
+ for(int source=0;source<RUNTIME_TURN_COUNT;source++){
+  NSString *title=source?@"陀螺仪转向灵敏度":@"摇杆转向灵敏度";NSInteger index=-1;
+  for(NSUInteger i=0;i<settingsPanel.rows.count;i++)if([settingsPanel.rows[i].title isEqualToString:title])index=(NSInteger)i;
+  CHECK(index>=0);TOTKSettingRow *row=settingsPanel.rows[(NSUInteger)index];
+  CHECK(row.sliderMin==5&&row.sliderMax==50&&row.sliderStep==1&&[row.control isKindOfClass:NSSlider.class]);
+  CHECK([row.valueLabel.stringValue isEqualToString:@"1.0×"]);
+  g_settings_controller_active=YES;settingsPanel.controllerIndex=index;press(1ull<<14);
+  CHECK(runtime_turn_sensitivity(source)==11&&runtime_turn_sensitivity(!source)==10);
+  CHECK([row.valueLabel.stringValue isEqualToString:@"1.1×"]);
+  for(int i=0;i<50;i++)press(1ull<<14);CHECK(runtime_turn_sensitivity(source)==50);
+  for(int i=0;i<50;i++)press(1ull<<12);CHECK(runtime_turn_sensitivity(source)==5);
+  CHECK([row.valueLabel.stringValue isEqualToString:@"0.5×"]);
+  ((NSSlider *)row.control).doubleValue=17.2;[row changed:row.control];
+  CHECK(runtime_turn_sensitivity(source)==17&&((NSSlider *)row.control).doubleValue==17);
+  runtime_turn_sensitivity_set(source,10);[row refresh];
+ }
  [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.rows.count==4+CHEAT_COUNT-1);
  CHECK(settingsPanel.controllerTargets.count==4+CHEAT_COUNT-1&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
  g_settings_controller_active=YES;settingsPanel.controllerIndex=pickup_row(0);press(1ull<<14);CHECK(runtime_pickup_setting(0)==1);
@@ -119,7 +161,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&
        CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_UNUSED_23==23&&
        CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&
-       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_COUNT==32);
+       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_COUNT==33);
  const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
   "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
   "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
@@ -135,6 +177,10 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheat_row(CHEAT_FAST_CHARGE)+1==cheat_row(CHEAT_FAST_BOW));
  CHECK(cheat_row(CHEAT_FAST_BOW)+1==cheat_row(CHEAT_ARROW_HOMING));
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ARROW_HOMING)].title isEqualToString:@"箭矢追踪"]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_FALL_IMMUNITY)].title isEqualToString:@"免疫摔落伤害"]);
+ CHECK(cheat_row(CHEAT_GLOOM_IMMUNITY)+1==cheat_row(CHEAT_FALL_IMMUNITY));
+ runtime_cheat_set(CHEAT_FALL_IMMUNITY,1);atomic_store(&cheatRequested[CHEAT_FALL_IMMUNITY],0);atomic_store(&cheatEffective[CHEAT_FALL_IMMUNITY],0);
+ cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FALL_IMMUNITY));runtime_cheat_set(CHEAT_FALL_IMMUNITY,0);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ARROWS)].title isEqualToString:@"无限箭矢"]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].title isEqualToString:@"快速蓄力"]&&[settingsPanel.rows[cheat_row(CHEAT_FAST_BOW)].title isEqualToString:@"快速拉弓"]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].control isKindOfClass:NSSwitch.class]);

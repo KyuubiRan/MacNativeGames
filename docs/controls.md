@@ -69,6 +69,7 @@ Input:
 - **Controller type:** auto (it says what it took the controller for, such as "Auto (PlayStation)"), Xbox, PlayStation or Switch. Xbox and PlayStation map the face buttons by position, Switch by label. Kept in `controller-type.txt` next to `controls.txt`; generic HID pads stay Switch-style. It does not change the button icons in the game's prompts (see `make_button_icons.py`).
 - **DualSense bow trigger (R2):** on / off (see DualSense adaptive triggers above; Breath of the Wild 1.9.0 and Tears of the Kingdom 1.4.3).
 - **Mouse:** mouse mode on / off, and **Mouse sensitivity**, a slider from 1 to 100 (see Mouse above).
+- **Stick turn sensitivity / Gyro turn sensitivity (TOTK1.4.3, Mac):** independent multipliers from0.5× to5.0× in0.1 steps, default1.0×, applied after the game's camera sensitivity. Changes apply immediately and are saved separately in `turn-stick-sensitivity.txt` and `turn-gyro-sensitivity.txt`; controller left/right changes one0.1 step.
 - **Rumble, Rumble strength (0.5× to 4×) and Gyro aiming:** see Rumble and Gyro aiming above.
 
 Effects (Tears of the Kingdom 1.4.3 where a row names no game; each choice acts at once unless it says otherwise):

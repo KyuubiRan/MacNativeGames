@@ -201,6 +201,13 @@ void runtime_controller_map_reset(void);
 int runtime_mouse_sensitivity(void);          /* runtime/gamepad.m: mouse mode's sensitivity, 1-100 (50) */
 int runtime_mouse_sensitivity_locked(void);   /* TOTK_MOUSE_SENSITIVITY decides (the panel's slider greyed out) */
 void runtime_mouse_sensitivity_set(int value);   /* the settings panel's slider: at once, saved in mouse-sensitivity.txt */
+/* Native camera multipliers, independently saved; values are tenths (5..50, default10). Raw input stays native. */
+enum { RUNTIME_TURN_STICK, RUNTIME_TURN_GYRO, RUNTIME_TURN_COUNT };
+int runtime_turn_sensitivity(int source);
+void runtime_turn_sensitivity_set(int source, int tenths);
+int runtime_turn_sensitivity_available(void);
+void runtime_turn_sensitivity_available_set(int available);
+const _Atomic uint32_t *runtime_turn_sensitivity_word(int source); /* acquire-loadable IEEE754 multiplier */
 int runtime_mouse_set(int on);              /* runtime/gamepad.m: the settings panel's mouse mode, saved; returns it */
 int runtime_mouse_enabled(void);
 void runtime_mouse_set_hook(void (*hook)(void));   /* the window (frontend.m): mouse mode changed, on the main queue */

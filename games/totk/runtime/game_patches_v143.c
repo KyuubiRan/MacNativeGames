@@ -77,6 +77,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
     return 0x14000000|(((uint32_t)(delta>>2))&0x3ffffff);
 }
 #include "cheats_patch_v143.h"
+#include "camera_sensitivity_v143.h"
 #include "pickup_assist_v143.h"
 #include "cheats_items_v143.h"
 #include "cheats_world_v143.h"
@@ -1888,6 +1889,7 @@ void runtime_game_patches(Module *m) {
 #if !TARGET_OS_IPHONE
     patch_pickup_assist(m);
     if(!getenv("TOTK_EXPORT_IOS")){
+        camera_sensitivity_install(m);
         cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_homing_install(m);
         cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);
         cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);

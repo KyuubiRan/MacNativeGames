@@ -46,6 +46,7 @@ int runtime_pickup_setting(int i){(void)i;return 0;}
 void runtime_pickup_setting_set(int i,int v){(void)i;(void)v;}
 int runtime_cheat_available(int i){(void)i;return 0;}
 int runtime_cheat_enabled(int i){(void)i;return 0;}
+int runtime_cheat_value(int i){(void)i;return 0;}
 void runtime_cheat_set(int i,int v){(void)i;(void)v;}
 #endif
 #ifndef FRONTEND_REAL_GAMEPAD
@@ -147,6 +148,9 @@ int runtime_mouse_set(int on){return on;}
 int runtime_mouse_sensitivity(void){return 50;}
 int runtime_mouse_sensitivity_locked(void){return 0;}
 void runtime_mouse_sensitivity_set(int sensitivity){(void)sensitivity;}
+int runtime_turn_sensitivity(int source){(void)source;return 10;}
+void runtime_turn_sensitivity_set(int source,int tenths){(void)source;(void)tenths;}
+int runtime_turn_sensitivity_available(void){return 0;}
 #endif
 static int fixtureFrameLimit;
 void nvn_fps_lock_set(int fps){fixtureFrameLimit=fps;}

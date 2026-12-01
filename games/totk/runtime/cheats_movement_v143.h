@@ -10,13 +10,14 @@
    (SeriesName=NotSlippy -> ArmorEffectType=NoSlip). Native enum table at364eb78 has SwimSpeedUp8,
    AllSpeed27, NotSlippy41, NoBurning53, NoFallDamage54, NoSlip55.
    Native series bonuses: Goron=NoBurning53, Rito=ResistFreeze6, Rubber=ResitLightning5 (original enum spelling).
-   No ambient ResistHot/ResistCold substitution. This never enables54 or alters physics/gravity.
+   Fall immunity uses NoFallDamage54, the native FallResist and Diving series bonus.
+   No ambient ResistHot/ResistCold substitution.
    Included after cheats_patch_v143.h. */
 #include "cheats.h"
 #if !TARGET_OS_IPHONE
 enum{CHEATS_MOVEMENT_VIEW_SIZE=0x254,CHEATS_MOVEMENT_LIGHTNING_IMMUNE=5,CHEATS_MOVEMENT_FREEZE_IMMUNE=6,
      CHEATS_MOVEMENT_SWIM_SPEED=8,CHEATS_MOVEMENT_ALL_SPEED=27,
-     CHEATS_MOVEMENT_NO_BURNING=53,CHEATS_MOVEMENT_NO_SLIP=55};
+     CHEATS_MOVEMENT_NO_BURNING=53,CHEATS_MOVEMENT_NO_FALL_DAMAGE=54,CHEATS_MOVEMENT_NO_SLIP=55};
 static uintptr_t cheats_movement_ptr(const void *p,unsigned offset){
     uintptr_t value;memcpy(&value,(const uint8_t *)p+offset,8);return value;
 }
@@ -34,7 +35,8 @@ static void cheats_movement_apply(void *effect,void *view){
     int slip=runtime_cheat_enabled(CHEAT_SLIP_PROOF);
     int fire=runtime_cheat_enabled(CHEAT_FIRE_IMMUNITY);
     int freeze=runtime_cheat_enabled(CHEAT_FREEZE_IMMUNITY),electric=runtime_cheat_enabled(CHEAT_ELECTRIC_IMMUNITY);
-    if((!level&&!swim&&!slip&&!fire&&!freeze&&!electric)||!effect||!view)return;
+    int fall=runtime_cheat_enabled(CHEAT_FALL_IMMUNITY);
+    if((!level&&!swim&&!slip&&!fire&&!freeze&&!electric&&!fall)||!effect||!view)return;
     /* Respect the native component's all-effects suppression gate (collect's first early return). */
     if(((const uint8_t *)effect)[0x1a8])return;
     uintptr_t actor=cheats_movement_ptr(effect,0x18);
@@ -49,6 +51,7 @@ static void cheats_movement_apply(void *effect,void *view){
     if(fire)cheats_movement_effect(view,CHEATS_MOVEMENT_NO_BURNING,1);
     if(freeze)cheats_movement_effect(view,CHEATS_MOVEMENT_FREEZE_IMMUNE,1);
     if(electric)cheats_movement_effect(view,CHEATS_MOVEMENT_LIGHTNING_IMMUNE,1);
+    if(fall)cheats_movement_effect(view,CHEATS_MOVEMENT_NO_FALL_DAMAGE,1);
 }
 static void cheats_movement_install(Module *m){
     if(getenv("TOTK_EXPORT_IOS"))return;
@@ -89,7 +92,7 @@ static void cheats_movement_install(Module *m){
        memcmp(m->base+0x364ebc0," ResistFreeze",sizeof " ResistFreeze"))valid=0;
     uint64_t stub=valid?cheat_reserve_stub(m,320):UINT64_MAX;
     static const int kinds[]={CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,CHEAT_SLIP_PROOF,
-                              CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY};
+                              CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_FALL_IMMUNITY};
     if(stub!=UINT64_MAX){
         uint32_t code[80];for(unsigned i=0;i<80;i++)code[i]=0xd503201f;
         code[0]=0xa9bf47f0;unsigned pc=1;
@@ -112,6 +115,6 @@ static void cheats_movement_install(Module *m){
         memcpy(m->base+stub,code,sizeof code);uint32_t jump=branch(epilogue[0].site,stub);memcpy(m->base+epilogue[0].site,&jump,4);
     }
     for(unsigned i=0;i<sizeof kinds/sizeof *kinds;i++)runtime_cheat_available_set(kinds[i],stub!=UINT64_MAX);
-    fprintf(stderr,"[cheats] 1.4.3 Player native movement/swim/slip,fire/freeze/electric immunity=%d (food and other effects preserved; default off)\n",stub!=UINT64_MAX);
+    fprintf(stderr,"[cheats] 1.4.3 Player native movement/swim/slip,fire/freeze/electric/fall immunity=%d (food and other effects preserved; default off)\n",stub!=UINT64_MAX);
 }
 #endif
