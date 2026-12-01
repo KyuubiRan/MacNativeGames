@@ -35,7 +35,7 @@ VERSIONS = ('v0', 'v121', 'v143')
 GUARDS = {'v121': 'TOTK_GAME_V121', 'v143': 'TOTK_GAME_V143'}
 # The version-specific patch source (game_patches.c is shared by 1.0.0 and 1.2.1).
 PATCHER = {'v0': 'game_patches.c', 'v121': 'game_patches.c', 'v143': 'game_patches_v143.c'}
-PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'camera_sensitivity_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h', 'cheats_homing_v143.h', 'cheats_charge_v143.h', 'cheats_ultrahand_v143.h', 'cheats_energy_v143.h', 'cheats_devices_v143.h', 'cheats_buffs_v143.h', 'cheats_autobuild_v143.h', 'cheats_pickup_multiplier_v143.h', 'cheats_movement_v143.h', 'cheats_critical_v143.h', 'cheats_shrine_v143.h', 'cheats_one_hit_v143.h', 'cheats_enemy_hp_v143.h', 'cheats_noclip_v143.h', 'cheats_gloom_v143.h', 'cheats_stack_limit_v143.h', 'cheats_pickup_full_v143.h')}
+PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'camera_sensitivity_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h', 'cheats_homing_v143.h', 'cheats_charge_v143.h', 'cheats_ultrahand_v143.h', 'cheats_energy_v143.h', 'cheats_devices_v143.h', 'cheats_buffs_v143.h', 'cheats_autobuild_v143.h', 'cheats_pickup_multiplier_v143.h', 'cheats_movement_v143.h', 'cheats_critical_v143.h', 'cheats_shrine_v143.h', 'cheats_one_hit_v143.h', 'cheats_enemy_hp_v143.h', 'cheats_noclip_v143.h', 'cheats_gloom_v143.h', 'cheats_stack_limit_v143.h', 'cheats_pickup_full_v143.h', 'cheats_master_sword_v143.h')}
 
 Site = namedtuple('Site', 'label offset size')
 MAX_IMAGE = 0x8000000     # 128 MiB: above every main image, below every instruction word a table mentions

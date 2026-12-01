@@ -17,7 +17,9 @@ enum {
     PEDIT_COOK_BUFF=0x9a88e165u, PEDIT_COOK_BUFF_LEVEL=0xbd8f37d1u, PEDIT_COOK_BUFF_TIME=0xc5fd29b8u,
 };
 enum {
-    PEDIT_MAX_HP=160, PEDIT_MAX_RUPEES=999999, PEDIT_MAX_BUFF_SECONDS=1800,
+    PEDIT_MAX_HP=160, PEDIT_MAX_RUPEES=999999, PEDIT_MAX_BUFF_SECONDS=1800, PEDIT_MAX_EXTRA_STAMINA=2000,
+    PEDIT_STAMINA_STATE=0x1390, PEDIT_STAMINA_CURRENT=0x74, PEDIT_STAMINA_EXTRA=0x78,
+    PEDIT_SET_EXTRA_STAMINA=0x4b240002,
 };
 
 /* Opaque GameData typed lookup result. Native root and array lookup return
@@ -40,6 +42,7 @@ static struct {
     void **data, **pouch;
     uintptr_t lifeVtable, effectVtable;
     unsigned (*setLife)(void *,const PlayerEditorMessage *);
+    unsigned (*setStaminaExtra)(void *,const PlayerEditorMessage *);
     unsigned (*applyBuff)(void *,const PlayerEditorMessage *);
     void (*tickBuff)(void *,const void *,unsigned);
     unsigned (*getBool)(void *,uint8_t *,uint32_t);
@@ -169,10 +172,13 @@ static void player_editor_read(void *player,GameEditorPlayer *out) {
         }
     }
     if(supported&(1u<<GE_STAMINA)){
-        out->stamina=player_editor_float(player,0x1404);
-        if(isfinite(out->stamina)&&out->stamina>=0 &&
+        const uint8_t *state=(const uint8_t *)player+PEDIT_STAMINA_STATE;
+        out->stamina=player_editor_float(state,PEDIT_STAMINA_CURRENT);
+        float extra=player_editor_float(state,PEDIT_STAMINA_EXTRA);
+        if(isfinite(out->stamina)&&out->stamina>=0&&isfinite(extra)&&
            (playerEditor.getFloat(data,&out->maxStamina,PEDIT_MAX_STAMINA)&1)&&
            isfinite(out->maxStamina)&&out->maxStamina>0){
+            out->extraStamina=fmaxf(extra,0);
             out->readable|=1u<<GE_STAMINA;
             out->writable|=1u<<GE_STAMINA;
         }
@@ -253,7 +259,7 @@ static GameEditorStatus player_editor_life_apply(void *player,const GameEditorCo
 static GameEditorStatus player_editor_stamina_apply(void *player,void *data,const GameEditorCommand *cmd,
                                                      const GameEditorPlayer *live) {
     uint32_t change=cmd->changed;
-    if(change&~3u)return GE_INVALID;
+    if(change&~7u)return GE_INVALID;
     float maximum=change&2?cmd->player.maxStamina:live->maxStamina;
     float current=cmd->player.stamina;
     if(!isfinite(maximum)||maximum<=0)return GE_INVALID;
@@ -263,17 +269,25 @@ static GameEditorStatus player_editor_stamina_apply(void *player,void *data,cons
         maximum=vesselCapacity;
     }
     if((change&1)&&(!isfinite(current)||current<0||current>maximum))return GE_INVALID;
+    uint8_t *state=(uint8_t *)player+PEDIT_STAMINA_STATE;
+    if(change&4){
+        float extra=cmd->player.extraStamina;
+        if(!isfinite(extra)||extra<0||extra>PEDIT_MAX_EXTRA_STAMINA)return GE_INVALID;
+        /* The native stamina queue has one pending message, shared with meal recovery.
+           The exact-set variant consumes the second float and updates the yellow HUD and save value. */
+        if(state[0x2c])return GE_BUSY;
+        const float recovery[2]={0,extra};
+        const PlayerEditorMessage message={-1,PEDIT_SET_EXTRA_STAMINA,-1,0,recovery};
+        if(!(playerEditor.setStaminaExtra(state,&message)&1))return GE_FAILED;
+    }
     /* The native stamina calc also checks pending F32 writes. Submit the
        limit first so that it can clamp the new current amount in one tick. */
     if(change&2)playerEditor.setFloat(data,maximum,PEDIT_MAX_STAMINA);
     if(change&1){
-        /* +0x1390 is the native stamina state and +0x74 its current green
-           amount. Escalating this to a modifier would fight native recovery
-           and Infinite Stamina. Set it once on the owner and let the next
-           stamina calc clamp and publish to its native GD/HUD fields. */
-        memcpy((uint8_t *)player+0x1404,&current,sizeof current);
+        /* The next native update clamps and publishes the green amount. */
+        memcpy(state+PEDIT_STAMINA_CURRENT,&current,sizeof current);
     }
-    return change&2?GE_PENDING:GE_OK;
+    return change&6?GE_PENDING:GE_OK;
 }
 
 static GameEditorStatus player_editor_buff_apply(void *player,const GameEditorCommand *cmd,const GameEditorPlayer *live) {
@@ -383,6 +397,10 @@ static int player_editor_install(Module *m) {
         {0x44166c,0xf94c1e69,1u<<GE_LIFE},
         {0x31d394,0xbd407662,1u<<GE_STAMINA},
         {0x31d3a0,0xbd007660,1u<<GE_STAMINA},
+        {0x31d320,0xbd407a60,1u<<GE_STAMINA},
+        {0x31d484,0xbd403a60,1u<<GE_STAMINA},
+        {0x31d49c,0xbd007a60,1u<<GE_STAMINA},
+        {0x1cd9afc,0xb9400429,1u<<GE_STAMINA},
         {0x31d2a0,0x940000a1,1u<<GE_STAMINA},
         {0x31d588,0x54000900,1u<<GE_STAMINA},
         {0x1bd1068,0x8b080260,1u<<GE_STAMINA},
@@ -426,6 +444,7 @@ static int player_editor_install(Module *m) {
     playerEditor.lifeVtable=(uintptr_t)(m->base+0x36756a0);
     playerEditor.effectVtable=(uintptr_t)(m->base+0x366e0d8);
     playerEditor.setLife=(void *)(m->base+0x1ba0d98);
+    playerEditor.setStaminaExtra=(void *)(m->base+0x1cd9afc);
     playerEditor.applyBuff=(void *)(m->base+0x1b2e3ac);
     playerEditor.tickBuff=(void *)(m->base+0x439fe0);
     playerEditor.getBool=(void *)(m->base+0x4561c);

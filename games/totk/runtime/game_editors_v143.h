@@ -194,7 +194,8 @@ static int editors_confirm_player(const GameEditorCommand *cmd,const GameEditorP
                    (!(change&8)||live->brokenLife==wanted->brokenLife);
         case GE_STAMINA:
             return (!(change&1)||fabsf(live->stamina-wanted->stamina)<=10.0f) &&
-                   (!(change&2)||fabsf(live->maxStamina-wanted->maxStamina)<0.5f);
+                   (!(change&2)||fabsf(live->maxStamina-wanted->maxStamina)<0.5f) &&
+                   (!(change&4)||fabsf(live->extraStamina-wanted->extraStamina)<0.5f);
         case GE_ENERGY:return live->batteryCells==wanted->batteryCells;
         case GE_BUFF:
             return (!(change&1)||live->buffType==wanted->buffType) &&

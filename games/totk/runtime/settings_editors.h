@@ -5,6 +5,14 @@
 enum { EDITOR_PLAYER, EDITOR_CATEGORIES, EDITOR_OWNED, EDITOR_ADD, EDITOR_ITEM, EDITOR_ATTACH };
 enum { GE_EDITOR_ROW_HEIGHT=34, GE_EDITOR_GAP=6 };
 
+static NSButton *settings_editor_button(NSString *title,id target,SEL action,NSRect frame) {
+    NSButton *button=[NSButton buttonWithTitle:title target:target action:action];
+    button.bezelStyle=NSBezelStyleRounded;
+    button.frame=frame;
+    button.refusesFirstResponder=YES;
+    return button;
+}
+
 static NSString *editor_category_name(NSInteger category) {
     switch(category){
         case GE_ARMOR:return settings_text("防具","Armor");
@@ -194,11 +202,8 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     return label;
 }
 -(NSButton *)button:(NSString *)title action:(SEL)action tag:(NSInteger)tag frame:(NSRect)frame parent:(NSView *)parent {
-    NSButton *button=[NSButton buttonWithTitle:title target:self action:action];
-    button.bezelStyle=NSBezelStyleRounded;
+    NSButton *button=settings_editor_button(title,self,action,frame);
     button.tag=tag;
-    button.frame=frame;
-    button.refusesFirstResponder=YES;
     [parent addSubview:button];
     [self.focusOrder addObject:button];
     return button;
@@ -406,7 +411,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         const GameEditorItem *item=[entry bytes];
         actor=editor_actor(item->actor);catalogEntry=self.entries[actor];
         protected=(item->fields&GE_ITEM_PROTECTED)!=0||[catalogEntry[@"protected"] boolValue];
-        if(protected)suffix=settings_text("只读","Protected");
+        if(protected)suffix=settings_text("不可修改","Protected");
         else if(item->fields&GE_QUANTITY)suffix=[NSString stringWithFormat:@"×%d",item->quantity];
         else if(item->fields&GE_ARMOR_STARS)suffix=[NSString stringWithFormat:@"%d ★",item->armorStars];
         else if(item->fields&GE_DURABILITY)suffix=[NSString stringWithFormat:@"%d",item->durability];
@@ -527,7 +532,8 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         settings_text("卢比","Rupees")};
     NSArray *groups=@[
         @[settings_text("当前红心","Current Hearts"),settings_text("最大红心","Maximum Hearts"),settings_text("黄心","Bonus Hearts"),settings_text("因瘴气流失的心心","Hearts Lost to Gloom")],
-        @[settings_text("当前精力","Current Stamina"),settings_text("最大精力","Maximum Stamina"),settings_text("精力容器","Stamina Vessels")],
+        @[settings_text("当前精力","Current Stamina"),settings_text("最大精力","Maximum Stamina"),
+          settings_text("额外精力","Bonus Stamina"),settings_text("精力容器","Stamina Vessels")],
         @[settings_text("电池容量（小格）","Battery Capacity (Cells)")],
         @[settings_text("效果","Effect"),settings_text("等级","Level"),settings_text("剩余秒数","Seconds Remaining")],
         @[settings_text("武器格","Weapon Slots"),settings_text("弓格","Bow Slots"),settings_text("盾牌格","Shield Slots")],
@@ -576,7 +582,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
 }
 -(void)playerValue:(double)value field:(NSInteger)key {
     NSTextField *field=self.playerFields[@(key)];
-    NSInteger linked=key==11?12:key==12?11:-1;
+    NSInteger linked=key==11?13:key==13?11:-1;
     if(field&&![self.dirty containsObject:@(key)]&&![self.dirty containsObject:@(linked)]&&!field.currentEditor)
         field.stringValue=[NSString stringWithFormat:@"%g",value];
 }
@@ -585,7 +591,8 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     [self playerValue:p.life/4.0 field:0];[self playerValue:p.maxLife/4.0 field:1];
     [self playerValue:p.extraLife/4.0 field:2];[self playerValue:p.brokenLife/4.0 field:3];
     [self playerValue:roundf(p.stamina) field:10];[self playerValue:p.maxStamina field:11];
-    [self playerValue:(p.maxStamina-1000.0)/200.0 field:12];
+    [self playerValue:p.extraStamina field:12];
+    [self playerValue:(p.maxStamina-1000.0)/200.0 field:13];
     [self playerValue:p.batteryCells field:20];
     if(![self.dirty containsObject:@30]&&[self.buffType indexOfItemWithTag:p.buffType]>=0)
         [self.buffType selectItemWithTag:p.buffType];
@@ -621,6 +628,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
             case GE_STAMINA:
                 if(field==0)p->stamina=(float)number;
                 else if(field==1)p->maxStamina=(float)number;
+                else if(field==2)p->extraStamina=(float)number;
                 else{p->maxStamina=(float)(1000+number*200);field=1;}
                 break;
             case GE_ENERGY:if(trunc(number)!=number)return NO;p->batteryCells=(int32_t)number;break;
@@ -870,8 +878,8 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         double number;
         if(!editor_number(field,&number))return;
         NSInteger linked=-1;
-        if(tag==11){linked=12;number=(number-1000)/200;}
-        else if(tag==12){linked=11;number=1000+number*200;}
+        if(tag==11){linked=13;number=(number-1000)/200;}
+        else if(tag==13){linked=11;number=1000+number*200;}
         if(linked>=0){
             [self.dirty removeObject:@(linked)];
             self.playerFields[@(linked)].stringValue=[NSString stringWithFormat:@"%g",number];

@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
         ('stack_limit', [str(source/'stack_limit_fixtures.S')]),
         ('movement', [str(source/'movement_fixtures.S')]),
         ('critical', [str(source/'critical_fixtures.S')]),
+        ('master_sword', []),
         ('shrine', [str(source/'shrine_fixtures.S')]),
         ('one_hit', [str(source/'one_hit_fixtures.S')]),
         ('noclip', []),

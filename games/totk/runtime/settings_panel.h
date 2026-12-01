@@ -797,11 +797,11 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   interval.sliderMin=20;interval.sliderMax=100;[pickupRows addObject:interval];
  }else [pickupRows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
  pickupRows.firstObject.sectionTitle=settings_text("物品","Items");
- const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害","显示怪物血量"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity","Enemy HP numbers"};
+ const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害","显示怪物血量","大师之剑状态"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity","Enemy HP numbers","Master Sword state"};
  const int cheatOrder[]={CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
   CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_FALL_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
-  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ARROW_HOMING,CHEAT_CRITICAL,
+  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ARROW_HOMING,CHEAT_CRITICAL,CHEAT_MASTER_SWORD_STATE,
   CHEAT_PICKUP_FULL,CHEAT_STACK_LIMIT,CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
   CHEAT_ONE_HIT,CHEAT_ENEMY_HP,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
  for(unsigned order=0;order<sizeof cheatOrder/sizeof *cheatOrder;order++){
@@ -809,8 +809,10 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   if(c==CHEAT_PICKUP_FULL)[rows addObjectsFromArray:pickupRows];
   NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
    (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:
-   c==CHEAT_STACK_LIMIT?@[settings_text("关","Off"),@"9999",@"99999",@"2147483647"]:nil;
-  NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED||c==CHEAT_STACK_LIMIT)?@[@0,@1,@2,@3]:nil;
+   c==CHEAT_STACK_LIMIT?@[settings_text("关","Off"),@"9999",@"99999",@"2147483647"]:
+   c==CHEAT_MASTER_SWORD_STATE?@[settings_text("关","Off"),settings_text("不开光","Unpowered"),
+    settings_text("半开光","Half awakened"),settings_text("全开光","Fully awakened")]:nil;
+  NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(choices?@[@0,@1,@2,@3]:nil);
   TOTKSettingRow *row=runtime_cheat_available(c)?settings_row(settings_text(cheatZh[c],cheatEn[c]),choices,values,
    ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);}):
    settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"));
@@ -1085,17 +1087,19 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
     [list addSubview:heading];cursor+=headingH;
    }
    CGFloat y=scrolling?cursor:body-(k+1)*rh-k*rg,rw=listW-28;k++;cursor+=rh+rg;
+#ifdef TOTK_SETTINGS_EDITORS
+   if(r.editor){
+    r.control=settings_editor_button(r.title,r,@selector(changed:),NSMakeRect(14,y,rw,rh));
+    r.control.accessibilityLabel=r.title;
+    [list addSubview:r.control];
+    continue;
+   }
+#endif
    NSView *band=[[NSView alloc] initWithFrame:NSMakeRect(14,y,rw,rh)];band.wantsLayer=YES;
    band.layer.backgroundColor=[NSColor colorWithCalibratedWhite:0 alpha:0.28].CGColor;band.layer.cornerRadius=6;[list addSubview:band];
-   if(r.editor){
-    NSButton *entry=[NSButton buttonWithTitle:r.title target:r action:@selector(changed:)];
-    entry.frame=band.bounds;entry.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
-    entry.bezelStyle=NSBezelStyleRounded;
-    entry.accessibilityLabel=r.title;r.control=entry;
-   }else{
-    NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-    label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
-    if(r.slider){
+   NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+   label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
+   if(r.slider){
     NSSlider *s=[NSSlider sliderWithValue:r.get?r.get():r.sliderMin minValue:r.sliderMin maxValue:r.sliderMax target:nil action:nil];
     s.continuous=YES;s.frame=NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-20)/2),SETTINGS_POP_W-44,20);r.control=s;
     NSTextField *value=[NSTextField labelWithString:@""];value.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
@@ -1103,7 +1107,6 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
    }else if(!r.choices){NSSwitch *s=[NSSwitch new];[s sizeToFit];s.frame=NSMakeRect(rw-12-s.frame.size.width,(rh-s.frame.size.height)/2,s.frame.size.width,s.frame.size.height);r.control=s;}
    else{NSPopUpButton *pop=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-26)/2),SETTINGS_POP_W,26) pullsDown:NO];[pop addItemsWithTitles:r.choices];
     pop.enabled=r.set!=nil;r.control=pop;}
-   }
    r.control.refusesFirstResponder=YES;r.control.target=r;r.control.action=@selector(changed:);[band addSubview:r.control];
   }
   [self addSubview:page];return page;
@@ -1308,7 +1311,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 -(void)updateTargets{
  [self.controllerTargets removeAllObjects];self.padOrder=@[];
  if(self.page==SETTINGS_PAGE_UPDATE)[self.controllerTargets addObjectsFromArray:self.updatePageTargets];
- else if(self.page!=SETTINGS_PAGE_BINDINGS){for(TOTKSettingRow *r in self.rows)[self.controllerTargets addObject:r.control.superview];
+ else if(self.page!=SETTINGS_PAGE_BINDINGS){for(TOTKSettingRow *r in self.rows)[self.controllerTargets addObject:r.editor?r.control:r.control.superview];
   NSArray<NSButton *> *foot=self.page==SETTINGS_PAGE_DISPLAY?self.displayButtons:self.page==SETTINGS_PAGE_USERS?self.userButtons:@[];
   for(NSButton *b in foot.reverseObjectEnumerator)if(!b.hidden)[self.controllerTargets addObject:b];
   for(NSButton *b in self.effectsButtons)if(!b.hidden)[self.controllerTargets addObject:b];}

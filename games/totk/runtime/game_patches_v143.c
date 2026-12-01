@@ -104,6 +104,7 @@ static void game_editors_tick(void *player);
 #include "cheats_enemy_hp_v143.h"
 #include "cheats_noclip_v143.h"
 #include "cheats_gloom_v143.h"
+#include "cheats_master_sword_v143.h"
 #include "game_editors_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
@@ -1937,7 +1938,10 @@ void runtime_game_patches(Module *m) {
     patch_shadow_res(m);
     patch_dof(m);
 #if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
-    if(!getenv("TOTK_EXPORT_IOS"))game_editors_install(m);
+    if(!getenv("TOTK_EXPORT_IOS")){
+        cheats_master_sword_install(m);
+        game_editors_install(m);
+    }
 #endif
     const char *enabled = getenv("TOTK_FPS60");
     if (enabled && !strcmp(enabled, "0")) {

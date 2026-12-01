@@ -31,7 +31,7 @@ typedef enum {
 typedef struct {
     uint32_t readable, writable;
     int32_t life, maxLife, extraLife, brokenLife;    /* quarter hearts */
-    float stamina, maxStamina;                    /* 1000 units per wheel */
+    float stamina, maxStamina, extraStamina;       /* 1000 units per wheel */
     int32_t batteryCells, buffType, buffLevel;
     float buffSeconds;
     int32_t slots[3], slotMin[3], slotMax[3];       /* weapon, bow, shield */

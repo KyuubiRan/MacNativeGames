@@ -17,7 +17,7 @@ void runtime_editors_snapshot(GameEditorSnapshot *out){
  out->generation=editorGeneration;out->revision=editorRevision;
  out->ready=editorOpen==GE_EDITOR_PLAYER?GE_READY_PLAYER:GE_READY_ITEMS;
  out->player=(GameEditorPlayer){.readable=(1u<<GE_GROUP_COUNT)-1,.writable=(1u<<GE_GROUP_COUNT)-1,
-  .life=12,.maxLife=12,.stamina=1000,.maxStamina=1000,.batteryCells=3,.stablePoints=2,.rupees=321};
+  .life=12,.maxLife=12,.stamina=1000,.maxStamina=1000,.extraStamina=375,.batteryCells=3,.stablePoints=2,.rupees=321};
  out->count=3;
  out->items[0]=(GameEditorItem){.actor="Item_Fruit_A",.category=GE_MATERIAL,.quantity=7,.maximum=999,.fields=GE_QUANTITY,.identity=1};
  out->items[1]=(GameEditorItem){.actor="Item_Mushroom_A",.category=GE_MATERIAL,.quantity=8,.maximum=999,.fields=GE_QUANTITY,.identity=2};
@@ -189,7 +189,8 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&
        CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_UNUSED_23==23&&
        CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&
-       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_ENEMY_HP==33&&CHEAT_COUNT==34);
+       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_ENEMY_HP==33&&
+       CHEAT_MASTER_SWORD_STATE==34&&CHEAT_COUNT==35);
  const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
   "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
   "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
@@ -216,8 +217,8 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FAST_CHARGE)].control isKindOfClass:NSSwitch.class]);
  runtime_cheat_set(CHEAT_FAST_CHARGE,1);atomic_store(&cheatRequested[CHEAT_FAST_CHARGE],0);atomic_store(&cheatEffective[CHEAT_FAST_CHARGE],0);
  cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FAST_CHARGE));runtime_cheat_set(CHEAT_FAST_CHARGE,0);
- const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,CHEAT_STACK_LIMIT},maximum[]={5,3,3,3};
- NSArray<NSString *> *lastTitles=@[@"32x",@"Lv.3",@"Lv.3",@"2147483647"];
+ const int numbered[]={CHEAT_PICKUP_MULTIPLIER,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,CHEAT_STACK_LIMIT,CHEAT_MASTER_SWORD_STATE},maximum[]={5,3,3,3,3};
+ NSArray<NSString *> *lastTitles=@[@"32x",@"Lv.3",@"Lv.3",@"2147483647",@"全开光"];
  for(unsigned n=0;n<sizeof numbered/sizeof*numbered;n++){
   int id=numbered[n],max=maximum[n];TOTKSettingRow *row=settingsPanel.rows[cheat_row(id)];
   CHECK([row.control isKindOfClass:NSPopUpButton.class]);NSPopUpButton *popup=(NSPopUpButton *)row.control;
@@ -226,6 +227,11 @@ int main(int argc,char **argv){@autoreleasepool{
   if(id==CHEAT_STACK_LIMIT){
    NSArray<NSString *> *expected=@[settings_text("关","Off"),@"9999",@"99999",@"2147483647"];
    CHECK([popup.itemTitles isEqualToArray:expected]);CHECK(([row.values isEqualToArray:@[@0,@1,@2,@3]]));
+  }
+  if(id==CHEAT_MASTER_SWORD_STATE){
+   CHECK([row.title isEqualToString:@"大师之剑状态"]);
+   CHECK(([popup.itemTitles isEqualToArray:@[@"关",@"不开光",@"半开光",@"全开光"]]));
+   CHECK(!strcmp(cheatFiles[id],"cheat-master-sword-state.txt"));
   }
   settingsPanel.controllerIndex=cheat_row(id);
   for(int value=1;value<=max;value++){
@@ -292,7 +298,9 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([headings isEqualToArray:expectedHeadings]);
  CHECK(cheat_row(CHEAT_NOCLIP)+1==cheat_row(CHEAT_NOCLIP_SPEED));
  CHECK(cheat_row(CHEAT_NOCLIP)==0&&cheat_row(CHEAT_NOCLIP_SPEED)==1);
- CHECK(cheat_row(CHEAT_CRITICAL)+1==pickup_row(3));
+ CHECK(cheat_row(CHEAT_CRITICAL)+1==cheat_row(CHEAT_MASTER_SWORD_STATE));
+ CHECK(cheat_row(CHEAT_MASTER_SWORD_STATE)+1==pickup_row(3));
+ CHECK([cheat_section(CHEAT_MASTER_SWORD_STATE) isEqualToString:settings_text("玩家","Player")]);
  CHECK(cheat_row(CHEAT_ITEMS)+1==cheat_row(CHEAT_ONE_HIT));
  CHECK(pickup_row(3)+1==pickup_row(0)&&pickup_row(0)+1==pickup_row(1)&&pickup_row(1)+1==pickup_row(2));
  CHECK(pickup_row(2)+1==cheat_row(CHEAT_PICKUP_FULL));
@@ -318,7 +326,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheatFiles[CHEAT_UNUSED_23]==NULL&&runtime_cheat_switch(CHEAT_UNUSED_23)==NULL);
  CHECK([[NSString stringWithContentsOfFile:retiredFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"1\n"]);
  for(NSUInteger i=0;i<settingsPanel.rows.count;i++){
-  TOTKSettingRow *row=settingsPanel.rows[i];CHECK(settingsPanel.controllerTargets[i]==row.control.superview);
+  TOTKSettingRow *row=settingsPanel.rows[i];CHECK(settingsPanel.controllerTargets[i]==(row.editor?row.control:row.control.superview));
   CHECK(row.cheatID!=CHEAT_UNUSED_23);CHECK(![row.title isEqualToString:settings_text("显示信息","Enemy information")]);
   if(row.cheatID>=0){CHECK(![ids containsIndex:(NSUInteger)row.cheatID]);[ids addIndex:(NSUInteger)row.cheatID];}
  }
@@ -393,8 +401,10 @@ int main(int argc,char **argv){@autoreleasepool{
  settings_show(1);[settingsPanel selectPage:SETTINGS_PAGE_MODS];
  TOTKSettingRow *playerRow=settingsPanel.rows[settingsPanel.rows.count-2],*itemRow=settingsPanel.rows.lastObject;
  CHECK(playerRow.editor==GE_EDITOR_PLAYER&&itemRow.editor==GE_EDITOR_ITEMS);
- CHECK(NSEqualRects(playerRow.control.frame,playerRow.control.superview.bounds));
- [playerRow changed:playerRow.control];
+ CHECK(playerRow.control.superview==settingsPanel.modsScroll.documentView&&itemRow.control.superview==playerRow.control.superview);
+ CHECK(settingsPanel.controllerTargets[settingsPanel.rows.count-2]==playerRow.control);
+ CHECK(settingsPanel.controllerTargets[settingsPanel.rows.count-1]==itemRow.control);
+ [(NSButton *)playerRow.control performClick:nil];
  TOTKEditorView *editor=settingsPanel.editorView;CHECK(editor&&editor.page==EDITOR_PLAYER&&editorOpen==GE_EDITOR_PLAYER);
  [editor refresh];CHECK(editor.playerFields[@60].intValue==321);
  CHECK(editor.playerFields[@4]==nil&&editor.playerFields[@10].intValue==1000&&editor.playerFields[@11].intValue==1000);
@@ -403,8 +413,19 @@ int main(int argc,char **argv){@autoreleasepool{
  [editor.groupButtons[@(GE_RUPEES)] performClick:nil];
  CHECK(editorSent.kind==GE_PLAYER_APPLY&&editorSent.group==GE_RUPEES&&editorSent.player.rupees==1234);
  [editor refresh];CHECK([editor.status.stringValue isEqualToString:editor_result_text(GE_OK)]);
+ NSTextField *extraStamina=editor.playerFields[@12];
+ CHECK(extraStamina.intValue==375&&[extraStamina.accessibilityLabel isEqualToString:@"额外精力"]);
+ extraStamina.stringValue=@"950";
+ [editor controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:extraStamina]];
+ CHECK(editor.playerFields[@11].intValue==1000&&editor.playerFields[@13].intValue==0);
+ [editor.groupButtons[@(GE_STAMINA)] performClick:nil];
+ CHECK(editorSent.group==GE_STAMINA&&editorSent.changed==4&&editorSent.player.extraStamina==950);
+ [editor refresh];CHECK([editor.status.stringValue isEqualToString:editor_result_text(GE_OK)]);
  CHECK(settings_editor_key(53)&&settingsPanel.editorView==nil&&editorOpen==GE_EDITOR_CLOSED);
- [itemRow changed:itemRow.control];editor=settingsPanel.editorView;CHECK(editor.page==EDITOR_CATEGORIES&&editor.focusOrder.count==9);
+ [(NSButton *)itemRow.control performClick:nil];editor=settingsPanel.editorView;CHECK(editor.page==EDITOR_CATEGORIES&&editor.focusOrder.count==9);
+ NSButton *categoryButton=(NSButton *)editor.focusOrder[1];
+ CHECK(((NSButton *)itemRow.control).bezelStyle==categoryButton.bezelStyle);
+ CHECK(NSHeight(itemRow.control.frame)==NSHeight(categoryButton.frame)&&NSHeight(playerRow.control.frame)==NSHeight(categoryButton.frame));
  [[editor.focusOrder objectAtIndex:5] performClick:nil];
  CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_MATERIAL);
  [editor refresh];CHECK(editor.results.count==2);
@@ -436,6 +457,10 @@ int main(int argc,char **argv){@autoreleasepool{
  [(NSButton *)editor.focusOrder.lastObject performClick:nil];
  [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.results.count==1);
  CHECK(![editor tableView:editor.table shouldSelectRow:0]);
+ NSTableCellView *protectedItem=(NSTableCellView *)[editor tableView:editor.table viewForTableColumn:editor.table.tableColumns.firstObject row:0];
+ NSTextField *protectedDetail=nil;
+ for(NSView *view in protectedItem.subviews)if([view.identifier isEqualToString:@"detail"])protectedDetail=(NSTextField *)view;
+ CHECK(protectedItem.alphaValue<1&&[protectedDetail.stringValue isEqualToString:@"不可修改"]);
  [editor chooseRow:0];CHECK(editor.page==EDITOR_OWNED);
  [editor back];[editor back];
  CHECK(!settingsPanel.editorView&&editorOpen==GE_EDITOR_CLOSED);
