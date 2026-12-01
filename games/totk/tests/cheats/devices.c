@@ -25,10 +25,113 @@ typedef struct{uint64_t x16,x17,nzcv,x19,x21;} Registers;
 extern int devices_call(void*,void*,void*,Registers*,int,float,float,float);
 extern float devices_deferred(void*,void*,Registers*,int);
 extern int devices_hit(void*,int*,int);
+extern int devices_spring_end(void*,const uint8_t*,uint8_t*,uint8_t*);
+extern void devices_rocket_call(void*,void*,uintptr_t,uint32_t,void*,void*);
 static unsigned tests;
 #define CHECK(x) do{tests++;if(!(x)){fprintf(stderr,"failed line %d: %s\n",__LINE__,#x);abort();}}while(0)
 static void word(Module*m,uint64_t at,uint32_t v){memcpy(m->base+at,&v,4);}
 static void seal(Module*m){sys_icache_invalidate(m->base,m->size);pthread_jit_write_protect_np(1);}
+static void pointer(uint8_t *object,unsigned offset,const void *target){memcpy(object+offset,&target,sizeof target);}
+static unsigned deaths,claims,releases;
+static unsigned ticks,spentFlags,damageMessages,consumptions,rocketTraits;
+static uint64_t buttons;
+void runtime_gameplay_input_read(RuntimeGamepadState *sample){*sample=(RuntimeGamepadState){.buttons=buttons};}
+static void mock_tick(float *timer){++ticks;--*timer;}
+static void mock_spent(void *equipment,uint32_t slot){CHECK(equipment&&slot==4);++spentFlags;}
+static void mock_rocket_damage(void *messenger,const void *message){CHECK(messenger&&message);++damageMessages;}
+static void mock_consumption(const uint8_t *equipment,const void *params,uint32_t slot){
+    CHECK(equipment&&params&&slot==4);
+    ++consumptions;
+}
+static int mock_trait(const uint8_t *equipment,uint32_t slot,uint32_t tag){
+    CHECK(equipment&&slot==4&&tag==17);
+    return rocketTraits;
+}
+static void mock_resolve(const uint8_t *link,CheatDeviceActor *actor){
+    memcpy(&actor->actor,link,sizeof actor->actor);
+    actor->owns=actor->actor!=NULL;
+    claims+=actor->owns;
+}
+static void mock_release(CheatDeviceActor *actor){releases+=actor->owns;}
+static int mock_death(const uint8_t *actor,uint32_t reason,uint32_t detail){
+    CHECK(actor&&reason==0x10&&detail==0);
+    ++deaths;
+    return 73;
+}
+static void spring_cases(Module *module){
+    uint8_t source[0x230]={0},sourceComponents[0x128]={0},attachment[0x5b4]={0},motion[0x60]={0};
+    uint8_t shield[0x230]={0},shieldComponents[0x210]={0},equipment[0x38]={0};
+    uint8_t wearer[0x230]={0},wearerComponents[0x3b0]={0};
+    pointer(source,0x228,sourceComponents);
+    pointer(sourceComponents,0x120,attachment);
+    pointer(shield,0x228,shieldComponents);
+    pointer(shieldComponents,0x208,equipment);
+    pointer(wearer,0x228,wearerComponents);
+    const uint64_t paths[]={0x221b0a4,0x221b194};
+    for(unsigned i=0;i<sizeof paths/sizeof *paths;i++)for(int mode=0;mode<6;mode++){
+        runtime_cheat_set(CHEAT_DEVICE_LIFETIME,mode!=0);
+        pointer(attachment,0x2f0,mode==4?NULL:shield);
+        pointer(equipment,0x20,mode==5?NULL:wearer);
+        pointer(wearerComponents,0x3a8,mode==2?NULL:wearerComponents);
+        attachment[0x420]=4;
+        attachment[0x428]=mode==3?8:4;
+        for(int uses=0;uses<3;uses++){
+            attachment[0x5b3]=1;
+            motion[0x58]=0x3f;
+            memset(motion+0x20,0x55,24);
+            deaths=claims=releases=0;
+            int end=devices_spring_end(module->base+paths[i],source,motion,attachment);
+            CHECK(claims==releases);
+            CHECK(motion[0x20]==0x55&&motion[0x28]==0x55);
+            CHECK(attachment[0x428]==(mode==3?8:4));
+            if(mode==1){
+                CHECK(end==0&&deaths==0&&releases==2);
+                CHECK(motion[0x58]==0x33&&attachment[0x5b3]==0);
+                CHECK(cheat_device_u32(motion,0x2c)==0&&cheat_device_u32(motion,0x30)==0&&cheat_device_u32(motion,0x34)==0);
+            }else{
+                CHECK(end==73&&deaths==1);
+                CHECK(motion[0x58]==0x3f&&attachment[0x5b3]==1);
+                CHECK(cheat_device_u32(motion,0x2c)==0x55555555);
+            }
+        }
+    }
+}
+static void rocket_cases(Module *m){
+    uint8_t wearer[0x230]={0},wearerComponents[0x3b0]={0},equipment[0x20]={0},motion[0x38]={0};
+    pointer(wearer,0x228,wearerComponents);
+    pointer(equipment,0x18,wearer);
+    for(unsigned pass=0;pass<3;pass++)for(unsigned mode=0;mode<5;mode++){
+        runtime_cheat_set(CHEAT_DEVICE_LIFETIME,pass==1);
+        pointer(wearerComponents,0x3a8,mode==2?NULL:wearerComponents);
+        motion[0x20]=mode==3?0:1;
+        buttons=mode==1?0:1ull<<KEYMAP_ZL;
+        rocketTraits=mode!=4;
+        ticks=spentFlags=damageMessages=consumptions=0;
+        float timer=60;
+        float expected=59;
+        if(pass==1&&mode!=2&&mode!=3)expected=mode==1?0:60;
+        devices_rocket_call(m->base+0x23ee2a8,&timer,0,0,motion,wearer);
+        CHECK(timer==expected&&ticks==(expected==59));
+        if(mode!=3){
+            devices_rocket_call(m->base+0x23edfc0,equipment,4,0,motion,wearer);
+            devices_rocket_call(m->base+0x23ee024,equipment,(uintptr_t)motion,0,motion,wearer);
+            CHECK(spentFlags==(pass!=1||mode==2));
+            CHECK(damageMessages==spentFlags);
+        }
+        devices_rocket_call(m->base+0x23ee56c,equipment,(uintptr_t)motion,4,motion,wearer);
+        CHECK(consumptions==(pass!=1||mode>=2));
+    }
+    /* Repeated held samples never reach the 60-frame deadline; release ends the active timer. */
+    runtime_cheat_set(CHEAT_DEVICE_LIFETIME,1);
+    rocketTraits=1;
+    float timer=60;
+    buttons=1ull<<KEYMAP_ZL;
+    for(unsigned frame=0;frame<240;frame++)devices_rocket_call(m->base+0x23ee2a8,&timer,0,0,motion,wearer);
+    CHECK(timer==60);
+    buttons=0;
+    devices_rocket_call(m->base+0x23ee2a8,&timer,0,0,motion,wearer);
+    CHECK(timer==0);
+}
 int main(int argc,char**argv){
  CHECK(argc==2);FILE*f=fopen(argv[1],"rb");CHECK(f);fseek(f,0,SEEK_END);size_t size=ftell(f);rewind(f);void*input=malloc(size);CHECK(input);CHECK(fread(input,1,size,f)==size);fclose(f);
  Module m={.name="offline-device-lifetime",.file_size=0x5000000,.size=0x5004000,.text_end=0x2bb9c00,.patch_off=0x4800000};CHECK(size<m.patch_off);
@@ -36,7 +139,16 @@ int main(int argc,char**argv){
  cheats_devices_install(&m);CHECK(runtime_cheat_available(CHEAT_DEVICE_LIFETIME));CHECK(!runtime_cheat_enabled(CHEAT_DEVICE_LIFETIME));
  /* Actual native arithmetic and stores through the fractional remainder; skip the unrelated BB publication calls. */
  word(&m,0x1ccc754,0xd65f03c0);word(&m,0x1ccc84c,0xd65f03c0);
- word(&m,0x1ccc4dc,0xd65f03c0);seal(&m); /* native hit addition stops before unrelated BB publication */
+ word(&m,0x1ccc4dc,0xd65f03c0); /* native hit addition stops before unrelated BB publication */
+ word(&m,0x221b0a8,0xd61f0280);word(&m,0x221b198,0xd61f0280);
+ word(&m,0x23ee2ac,0xd61f02e0);word(&m,0x23edfc4,0xd61f02e0);
+ word(&m,0x23ee028,0xd61f02e0);word(&m,0x23ee570,0xd61f02e0);
+ seal(&m);
+ cheat_device_resolve_actor=mock_resolve;cheat_device_release_actor=mock_release;cheat_device_request_death=mock_death;
+ cheat_device_tick_timer=mock_tick;cheat_device_mark_spent=mock_spent;cheat_device_send_damage=mock_rocket_damage;
+ cheat_device_finish_consumption=mock_consumption;cheat_device_has_trait=mock_trait;
+ spring_cases(&m);
+ rocket_cases(&m);
  unsigned char state[0x20]={0};int damage=0;
  const float deltas[]={0,0.25f,1,2,20},speeds[]={0,1,3,30},rates[]={0,0.5f,1,2},carries[]={0,0.125f,0.875f};
  for(int pass=0;pass<3;pass++)for(int cond=0;cond<2;cond++)for(unsigned d=0;d<sizeof deltas/sizeof *deltas;d++)for(unsigned s=0;s<sizeof speeds/sizeof *speeds;s++)for(unsigned r=0;r<sizeof rates/sizeof *rates;r++)for(unsigned c=0;c<sizeof carries/sizeof *carries;c++){
@@ -71,14 +183,15 @@ int main(int argc,char**argv){
  CHECK(!memcmp(m.base+0x1ccc4c8,(char*)input+0x1ccc4c8,0x14));
  CHECK(!memcmp(m.base+0x1ccc4e0,(char*)input+0x1ccc4e0,0x5c));
  CHECK(!memcmp(m.base+0x782500,(char*)input+0x782500,0x80));
- static const uint64_t corrupts[]={0x1ccc718,0x1ccc83c,0x1ccc544,0x1ccc3c8,0x1ccc2f0,0x1ccc728,0x1ccc834};
- const uint64_t sites[]={0x1ccc718,0x1ccc83c};const uint32_t originals[]={0x1e201c42,0x1e220000};
+ static const uint64_t corrupts[]={0x1ccc718,0x1ccc83c,0x1ccc544,0x1ccc3c8,0x1ccc2f0,0x1ccc728,0x1ccc834,0x221b0a4,0x221b194,0x25de9b4,0x221b41c,0x23ee2a8,0x23edfc0,0x23ee024,0x23ee56c,0x23edf80};
+ const uint64_t sites[]={0x1ccc718,0x1ccc83c,0x221b0a4,0x221b194,0x23ee2a8,0x23edfc0,0x23ee024,0x23ee56c};
+ const uint32_t originals[]={0x1e201c42,0x1e220000,0x97dce038,0x97dcdffc,0x97770963,0x97de199d,0x9400019e,0x97de1797};
  for(unsigned b=0;b<sizeof corrupts/sizeof *corrupts;b++){
   memset(m.base,0,m.size);memcpy(m.base,input,size);cheatStubTop=0;runtime_cheat_available_set(CHEAT_DEVICE_LIFETIME,0);runtime_cheat_set(CHEAT_DEVICE_LIFETIME,1);word(&m,corrupts[b],0xd503201f);
   cheats_devices_install(&m);CHECK(!runtime_cheat_available(CHEAT_DEVICE_LIFETIME));CHECK(!runtime_cheat_enabled(CHEAT_DEVICE_LIFETIME));
-  for(unsigned i=0;i<2;i++)CHECK(*(uint32_t*)(m.base+sites[i])==(corrupts[b]==sites[i]?0xd503201fu:originals[i]));
+  for(unsigned i=0;i<sizeof sites/sizeof *sites;i++)CHECK(*(uint32_t*)(m.base+sites[i])==(corrupts[b]==sites[i]?0xd503201fu:originals[i]));
  }
- memset(m.base,0,m.size);memcpy(m.base,input,size);cheatStubTop=m.patch_off;cheats_devices_install(&m);CHECK(!runtime_cheat_available(CHEAT_DEVICE_LIFETIME));for(unsigned i=0;i<2;i++)CHECK(*(uint32_t*)(m.base+sites[i])==originals[i]);
+ memset(m.base,0,m.size);memcpy(m.base,input,size);cheatStubTop=m.patch_off;cheats_devices_install(&m);CHECK(!runtime_cheat_available(CHEAT_DEVICE_LIFETIME));for(unsigned i=0;i<sizeof sites/sizeof *sites;i++)CHECK(*(uint32_t*)(m.base+sites[i])==originals[i]);
  CHECK(!cheat_hook_call(&m,0,0xd503201f,NULL,NULL,0));free(input);munmap(m.base,m.size);
- printf("PASS: %u native ARM64 device lifetime assertions (off/on/off, normal and wing deferred use damage, fractional carry, efficiency, frame deltas, NZCV/x16/x17/x19/x21, damage/energy exclusion, whole-group guards). No gameplay.\n",tests);return 0;
+ printf("PASS: %u native ARM64 device lifetime assertions (off/on/off, normal and deferred use, damage/energy exclusion, player spring rearm and rocket hold/release, whole-group guards). No gameplay.\n",tests);return 0;
 }
