@@ -291,7 +291,7 @@ def merge_build_patch(mod, name, romfs, index, folder, build_sha):
         import compression.zstd as zstd   # Python 3.14
     except ImportError:
         raise ValueError(f'{name}: merging it with the build\'s patch needs Python 3.14 (compression.zstd)') from None
-    from make_romfs_patches import MEMBERS, common_archive, patch_capture, sarc_members
+    from make_romfs_patches import ENEMY_HP_MARKER, ENEMY_HP_MEMBER, MEMBERS, common_archive, patch_capture, sarc_members
     if name not in {common_archive(v) for v in VERSIONS}:
         raise ValueError(f'{name}: the build patches this file too, and only the UI archive Common.Product.<n> can be merged; '
                          'leave it out of the mod')
@@ -313,8 +313,10 @@ def merge_build_patch(mod, name, romfs, index, folder, build_sha):
         return bytearray(zstd.decompress(raw, zstd_dict=dictionaries[info.dictionary_id]) if info.dictionary_id else zstd.decompress(raw))
     original, build = unpack(original_raw), unpack(build_raw)
     om, bm = sarc_members(original), sarc_members(build)
-    if any(original[slice(*om[k])] != build[slice(*bm[k])] for k in om if k not in MEMBERS) or om.keys() != bm.keys():
-        raise ValueError(f'{name}: the build\'s patch changes more than {", ".join(MEMBERS)}; this tool merges only those')
+    hp_layout = name == common_archive('v143') and (folder / ENEMY_HP_MARKER).is_file()
+    patched_members = (*MEMBERS, ENEMY_HP_MEMBER) if hp_layout else tuple(MEMBERS)
+    if om.keys() != bm.keys() or any(original[slice(*om[k])] != build[slice(*bm[k])] for k in om if k not in patched_members):
+        raise ValueError(f'{name}: the build\'s patch changes more than {", ".join(patched_members)}; this tool merges only those')
     if target.is_file():   # the mod's own file, unless it is an earlier merge (it holds the build's edit) and the copy is kept
         candidate = unpack(target.read_bytes()); cm = sarc_members(candidate)
         if not kept.is_file() or not all(k in cm and candidate[slice(*cm[k])] == build[slice(*bm[k])] for k in MEMBERS):
@@ -322,13 +324,16 @@ def merge_build_patch(mod, name, romfs, index, folder, build_sha):
     if not kept.is_file():
         raise ValueError(f'{name}: {kept.name} is missing, so the mod\'s own archive is unknown; copy the mod\'s file in again')
     blarc = unpack(kept.read_bytes()); members = sarc_members(blarc)
-    for k in MEMBERS:
+    for k in patched_members:
         if k not in members or blarc[slice(*members[k])] != original[slice(*om[k])]:
             raise ValueError(f'{name}: the mod changes {k}, which the build patches too, so the two can\'t be merged')
     patch_capture(blarc, members, 0.0)
     for k in MEMBERS:
         if blarc[slice(*members[k])] != build[slice(*bm[k])]:
             raise ValueError(f'{name}: after the edit, {k} differs from the build\'s (another capture frame?); not merged')
+    if hp_layout:
+        from enemy_hp_layout import patch_enemy_hp_archive
+        blarc = patch_enemy_hp_archive(blarc)
     dictionary = zstd.get_frame_info(build_raw).dictionary_id
     data = zstd.compress(bytes(blarc), level=19, zstd_dict=dictionaries[dictionary]) if dictionary else zstd.compress(bytes(blarc), level=19)
     if unpack(data) != blarc:

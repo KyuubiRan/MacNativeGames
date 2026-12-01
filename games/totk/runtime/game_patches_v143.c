@@ -97,6 +97,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_critical_v143.h"
 #include "cheats_shrine_v143.h"
 #include "cheats_one_hit_v143.h"
+#include "cheats_enemy_hp_v143.h"
 #include "cheats_noclip_v143.h"
 #include "cheats_gloom_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
@@ -1895,7 +1896,7 @@ void runtime_game_patches(Module *m) {
         cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);
         cheats_stack_limit_install(m);cheats_pickup_full_install(m);cheats_movement_install(m);
         cheats_critical_install(m);cheats_shrine_install(m);cheats_one_hit_install(m);cheats_noclip_install(m);
-        cheats_gloom_install(m);
+        cheats_gloom_install(m);cheats_enemy_hp_install(m);
     }
 #endif
     patch_realtime(m);

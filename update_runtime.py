@@ -8,7 +8,7 @@ layer), the launcher, the shader tools (SPIRV-Cross, the shader translator) and 
 shader list. Everything else comes from the player's own game files: the rewritten code modules, the RomFS and its overlays,
 the shared fonts, the startup shader seed and the game data folder the runtime reads at start (build/game-data/<version>:
 module tables and hashes, games/totk/runtime/game_data.h). This builds the first part and puts it into the app in place of
-the old one. The other files are kept, except for optional 4K/5K canvas resources described below; it needs no new game
+the old one. The other files are kept, except for the 1.4.3 enemy HP text layout and optional 4K/5K canvas resources; it needs no new game
 container or keys and takes a few minutes instead of a full build. The game and its version are those of the app.
 
 Tears of the Kingdom 1.4.3 includes a 5K choice by default on 32 GB-plus Macs when the work folder holds matching,
@@ -363,6 +363,38 @@ def replace_native_5k(res, action, made):
             build_app.copy_tree(folder, target)
 
 
+def refresh_enemy_hp_layout(app, res, version):
+    if version != 'v143':
+        return False
+    from make_mod_manifest import app_image_dir, read_index
+    from make_romfs_patches import ENEMY_HP_MARKER, common_archive, refresh_enemy_hp_overlay
+
+    extracted = res / f'extracted/{version}'
+    overlay = extracted / 'romfs-patches'
+    if (overlay / ENEMY_HP_MARKER).is_file() or not (overlay / 'manifest.tsv').is_file():
+        return False
+    archive = common_archive(version)
+    mods = build_app.mod_folder.mods_folder(version)
+    mod_folders = [mods, mods.with_name(mods.name + '-keyboard')]
+    if os.environ.get('TOTK_ROMFS_MODS') not in (None, '', '0'):
+        mod_folders.append(Path(os.environ['TOTK_ROMFS_MODS']).expanduser())
+    for folder in mod_folders:
+        manifest = folder / 'manifest.tsv'
+        if manifest.is_file() and any(line.startswith(archive + '\t') for line in manifest.read_text().splitlines()):
+            say(f'   kept the Common archive used by {manifest}; enemy HP text requires rebuilding that mod overlay')
+            return False
+    romfs = extracted / 'romfs'
+    try:
+        image = romfs / 'romfs.bin'
+        if not image.is_file():
+            image = app_image_dir(app, version) / 'romfs.bin'
+        changed = refresh_enemy_hp_overlay(overlay, image, read_index(romfs / 'runtime-index.bin'))
+    except (AssertionError, OSError, ValueError, KeyError, struct.error) as error:
+        raise BuildError(f'could not prepare the 1.4.3 enemy HP layout: {error}') from error
+    say('   native enemy HP text layout is ready')
+    return changed
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('app', type=Path, help='the app build_app.py made (Tears of the Kingdom.app, Breath of the Wild.app)')
@@ -407,7 +439,7 @@ def main(argv):
     else:
         say('   the app\'s code modules are this repository\'s rewrites, its game data matches its game files and its '
             'picture-size overlays its make_output_res_overlay.py: updating the runtime is enough for those. The other '
-            'RomFS patches the build made (romfs-patches) keep no record to check here: after changes to them, rebuild')
+            'RomFS patches the build made (romfs-patches) generally require a rebuild after changes')
     if args.seed:
         check_work_files(tree, data, version)
         if not stale:
@@ -440,6 +472,7 @@ def main(argv):
         elif not shaders:
             migrate_shader_data(tmp, version, logs, work, bundle_id)
         replace_native_5k(new_res, canvas_action, canvas_source)
+        hp_layout_changed = refresh_enemy_hp_layout(app, new_res, version)
         lists = (new_res / 'build/shader-seed/shader-keys.json').is_file()   # the seed resolve names the rows by
         if not lists:
             say('   the app\'s startup shader seed predates its shader-keys.json, so the app keeps its warm-up lists (--seed makes a new one)')
@@ -478,6 +511,7 @@ def main(argv):
         build_app.step_warm_metal(tree, app, logs)
     say(f'done in {time.time() - t0:.0f} s: {app} has the runtime of this repository; '
         + ('its 4K/5K canvas resources were updated; ' if canvas_action != 'keep' else '')
+        + ('its enemy HP text layout was added; ' if hp_layout_changed else '')
         + ('its startup shaders were made again, its other game files are unchanged' if args.seed else 'its other game files are unchanged'))
 
 

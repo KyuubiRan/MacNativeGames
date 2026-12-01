@@ -782,13 +782,13 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   interval.sliderMin=20;interval.sliderMax=100;[pickupRows addObject:interval];
  }else [pickupRows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
  pickupRows.firstObject.sectionTitle=settings_text("物品","Items");
- const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity"};
+ const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害","显示怪物血量"};
+ const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity","Enemy HP numbers"};
  const int cheatOrder[]={CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
   CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_FALL_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
   CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ARROW_HOMING,CHEAT_CRITICAL,
   CHEAT_PICKUP_FULL,CHEAT_STACK_LIMIT,CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
-  CHEAT_ONE_HIT,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
+  CHEAT_ONE_HIT,CHEAT_ENEMY_HP,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
  for(unsigned order=0;order<sizeof cheatOrder/sizeof *cheatOrder;order++){
   int c=cheatOrder[order];
   if(c==CHEAT_PICKUP_FULL)[rows addObjectsFromArray:pickupRows];

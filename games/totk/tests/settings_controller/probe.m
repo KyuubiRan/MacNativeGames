@@ -161,7 +161,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(CHEAT_PICKUP_MULTIPLIER==14&&CHEAT_MOVE_SPEED==15&&CHEAT_SLIP_PROOF==16&&CHEAT_SWIM_SPEED==17&&CHEAT_FAST_CHARGE==18&&
        CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_UNUSED_23==23&&
        CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&
-       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_COUNT==33);
+       CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_ENEMY_HP==33&&CHEAT_COUNT==34);
  const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
   "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
   "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
@@ -178,6 +178,8 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheat_row(CHEAT_FAST_BOW)+1==cheat_row(CHEAT_ARROW_HOMING));
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ARROW_HOMING)].title isEqualToString:@"箭矢追踪"]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FALL_IMMUNITY)].title isEqualToString:@"免疫摔落伤害"]);
+ CHECK(cheat_row(CHEAT_ONE_HIT)+1==cheat_row(CHEAT_ENEMY_HP));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_ENEMY_HP)].title isEqualToString:@"显示怪物血量"]);
  CHECK(cheat_row(CHEAT_GLOOM_IMMUNITY)+1==cheat_row(CHEAT_FALL_IMMUNITY));
  runtime_cheat_set(CHEAT_FALL_IMMUNITY,1);atomic_store(&cheatRequested[CHEAT_FALL_IMMUNITY],0);atomic_store(&cheatEffective[CHEAT_FALL_IMMUNITY],0);
  cheat_settings_load();CHECK(runtime_cheat_enabled(CHEAT_FALL_IMMUNITY));runtime_cheat_set(CHEAT_FALL_IMMUNITY,0);
