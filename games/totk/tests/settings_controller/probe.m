@@ -5,6 +5,30 @@
 #undef main
 #include "../../runtime/gamepad.m"
 #include <assert.h>
+#ifdef TOTK_SETTINGS_EDITORS
+static uint64_t editorGeneration,editorRevision,editorSerial;
+static int editorOpen;
+static GameEditorCommand editorSent;
+int runtime_editors_available(void){return GE_READY_PLAYER|GE_READY_ITEMS;}
+void runtime_game_language_code(char code[8]){memcpy(code,"zh-Hans",8);}
+void runtime_editors_open(int editor){editorOpen=editor;editorGeneration++;editorRevision++;}
+void runtime_editors_snapshot(GameEditorSnapshot *out){
+ memset(out,0,sizeof *out);
+ out->generation=editorGeneration;out->revision=editorRevision;
+ out->ready=editorOpen==GE_EDITOR_PLAYER?GE_READY_PLAYER:GE_READY_ITEMS;
+ out->player=(GameEditorPlayer){.readable=(1u<<GE_GROUP_COUNT)-1,.writable=(1u<<GE_GROUP_COUNT)-1,
+  .life=12,.maxLife=12,.stamina=1000,.maxStamina=1000,.batteryCells=3,.stablePoints=2,.rupees=321};
+ out->count=3;
+ out->items[0]=(GameEditorItem){.actor="Item_Fruit_A",.category=GE_MATERIAL,.quantity=7,.maximum=999,.fields=GE_QUANTITY,.identity=1};
+ out->items[1]=(GameEditorItem){.actor="Item_Mushroom_A",.category=GE_MATERIAL,.quantity=8,.maximum=999,.fields=GE_QUANTITY,.identity=2};
+ out->items[2]=(GameEditorItem){.actor="Obj_Camera",.category=GE_KEY,.quantity=1,.fields=GE_ITEM_PROTECTED,.identity=3};
+ if(editorSerial){out->resultID=editorSerial;out->result=GE_OK;}
+}
+GameEditorStatus runtime_editors_submit(const GameEditorCommand *cmd,uint64_t *request){
+ if(cmd->generation!=editorGeneration)return GE_STALE;
+ editorSent=*cmd;*request=++editorSerial;return GE_PENDING;
+}
+#endif
 void runtime_feedback_attach(GCController *c){(void)c;}
 void runtime_feedback_detach(GCController *c){(void)c;}
 void runtime_feedback_quiet(void){}
@@ -134,8 +158,12 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK(runtime_turn_sensitivity(source)==17&&((NSSlider *)row.control).doubleValue==17);
   runtime_turn_sensitivity_set(source,10);[row refresh];
  }
- [settingsPanel selectPage:SETTINGS_PAGE_MODS];CHECK(settingsPanel.rows.count==4+CHEAT_COUNT-1);
- CHECK(settingsPanel.controllerTargets.count==4+CHEAT_COUNT-1&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
+ [settingsPanel selectPage:SETTINGS_PAGE_MODS];NSUInteger expectedCheatRows=4+CHEAT_COUNT-1;
+#ifdef TOTK_SETTINGS_EDITORS
+ expectedCheatRows+=2;
+#endif
+ CHECK(settingsPanel.rows.count==expectedCheatRows);
+ CHECK(settingsPanel.controllerTargets.count==expectedCheatRows&&[settingsPanel.rows[0].control isKindOfClass:NSSwitch.class]);
  g_settings_controller_active=YES;settingsPanel.controllerIndex=pickup_row(0);press(1ull<<14);CHECK(runtime_pickup_setting(0)==1);
  NSString *pickupFile=[@(argv[1]) stringByAppendingPathComponent:@"pickup-assist.txt"];
  CHECK([[NSString stringWithContentsOfFile:pickupFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"1\n"]);
@@ -258,6 +286,9 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK([heading.accessibilityRole isEqualToString:NSAccessibilityHeadingRole]);CHECK(![settingsPanel.controllerTargets containsObject:heading]);
  }
  NSArray<NSString *> *expectedHeadings=@[settings_text("玩家","Player"),settings_text("物品","Items"),settings_text("敌人","Enemies"),settings_text("世界","World"),settings_text("其他","Other")];
+#ifdef TOTK_SETTINGS_EDITORS
+ expectedHeadings=[expectedHeadings arrayByAddingObject:settings_text("编辑器","Editors")];
+#endif
  CHECK([headings isEqualToArray:expectedHeadings]);
  CHECK(cheat_row(CHEAT_NOCLIP)+1==cheat_row(CHEAT_NOCLIP_SPEED));
  CHECK(cheat_row(CHEAT_NOCLIP)==0&&cheat_row(CHEAT_NOCLIP_SPEED)==1);
@@ -358,6 +389,58 @@ int main(int argc,char **argv){@autoreleasepool{
  settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,7);CHECK(!settingsOpen);
  settings_controller_tick(pad(0),NO,YES,8);settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,9);CHECK(settingsOpen);
  settings_controller_tick(pad(0),NO,YES,10);settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,11);CHECK(!settingsOpen);
+#ifdef TOTK_SETTINGS_EDITORS
+ settings_show(1);[settingsPanel selectPage:SETTINGS_PAGE_MODS];
+ TOTKSettingRow *playerRow=settingsPanel.rows[settingsPanel.rows.count-2],*itemRow=settingsPanel.rows.lastObject;
+ CHECK(playerRow.editor==GE_EDITOR_PLAYER&&itemRow.editor==GE_EDITOR_ITEMS);
+ CHECK(NSEqualRects(playerRow.control.frame,playerRow.control.superview.bounds));
+ [playerRow changed:playerRow.control];
+ TOTKEditorView *editor=settingsPanel.editorView;CHECK(editor&&editor.page==EDITOR_PLAYER&&editorOpen==GE_EDITOR_PLAYER);
+ [editor refresh];CHECK(editor.playerFields[@60].intValue==321);
+ CHECK(editor.playerFields[@4]==nil&&editor.playerFields[@10].intValue==1000&&editor.playerFields[@11].intValue==1000);
+ NSTextField *rupees=editor.playerFields[@60];rupees.stringValue=@"1234";
+ [editor controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:rupees]];
+ [editor.groupButtons[@(GE_RUPEES)] performClick:nil];
+ CHECK(editorSent.kind==GE_PLAYER_APPLY&&editorSent.group==GE_RUPEES&&editorSent.player.rupees==1234);
+ [editor refresh];CHECK([editor.status.stringValue isEqualToString:editor_result_text(GE_OK)]);
+ CHECK(settings_editor_key(53)&&settingsPanel.editorView==nil&&editorOpen==GE_EDITOR_CLOSED);
+ [itemRow changed:itemRow.control];editor=settingsPanel.editorView;CHECK(editor.page==EDITOR_CATEGORIES&&editor.focusOrder.count==9);
+ [[editor.focusOrder objectAtIndex:5] performClick:nil];
+ CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_MATERIAL);
+ [editor refresh];CHECK(editor.results.count==2);
+ [editor.table layoutSubtreeIfNeeded];
+ NSTableCellView *material=[editor.table viewAtColumn:0 row:0 makeIfNecessary:YES];
+ NSView *detail=nil;
+ for(NSView *view in material.subviews)if([view.identifier isEqualToString:@"detail"])detail=view;
+ CHECK(detail&&NSMaxX([material convertRect:detail.frame toView:editor.table])<=
+       NSMaxX(editor.table.enclosingScrollView.documentVisibleRect));
+ editor.focus=[editor.focusOrder indexOfObject:editor.search];
+ [editor controllerSelect:YES direction:1];
+ CHECK(textEntryOpen&&openBar);
+ openBar.done(@"Mushroom");
+ CHECK(!textEntryOpen&&[editor.search.stringValue isEqualToString:@"Mushroom"]);
+ CHECK(editor.results.count==1);
+ [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
+ [editor deleteItem:nil];CHECK(editorSent.kind==GE_PLAYER_APPLY);
+ [editor back];CHECK(editor.page==EDITOR_ITEM);
+ [editor note:editor_result_text(GE_INVALID)];[editor back];
+ CHECK(editor.page==EDITOR_OWNED&&editor.message.length==0);
+ [editor chooseRow:0];
+ [editor note:editor_result_text(GE_INVALID)];
+ [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:4.2]];
+ CHECK(editor.status.stringValue.length==0);
+ [editor deleteItem:nil];[editor confirmDelete:nil];
+ CHECK(editorSent.kind==GE_ITEM_DELETE&&editorSent.item.identity==2);
+ [editor refresh];CHECK(editor.page==EDITOR_OWNED);
+ [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
+ [(NSButton *)editor.focusOrder.lastObject performClick:nil];
+ [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.results.count==1);
+ CHECK(![editor tableView:editor.table shouldSelectRow:0]);
+ [editor chooseRow:0];CHECK(editor.page==EDITOR_OWNED);
+ [editor back];[editor back];
+ CHECK(!settingsPanel.editorView&&editorOpen==GE_EDITOR_CLOSED);
+ settings_show(0);
+#endif
  printf("pass: controller settings (%u checks)\n",checks);
  if(argc>2){
   window.title=@"Controller Settings Preview — no game settings changed";

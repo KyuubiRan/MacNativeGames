@@ -278,6 +278,10 @@ static void settings_restore_start(void) {
    SETTINGS_PAGE_* below. VR (zeldaVR) is last and only there while VR is on (settings_pages). */
 #include "pickup_assist.h"
 #include "cheats.h"
+#ifdef TOTK_SETTINGS_EDITORS
+#include "game_editors.h"
+static void settings_open_editor(int editor);
+#endif
 enum { SETTINGS_PAGE_DISPLAY, SETTINGS_PAGE_INPUT, SETTINGS_PAGE_USERS, SETTINGS_PAGE_EFFECTS, SETTINGS_PAGE_MODS, SETTINGS_PAGE_BINDINGS, SETTINGS_PAGE_UPDATE, SETTINGS_PAGE_VR, SETTINGS_PAGES };
 int vr_enabled(void);   /* zeldaVR/gfx/totk_vr.m: a headset link was asked for (TOTK_VR_CONTROL) */
 static int settings_pages(void){return vr_enabled()?SETTINGS_PAGES:SETTINGS_PAGE_VR;}
@@ -288,6 +292,7 @@ static void settings_pointer_used(void);
 @property(copy) NSString *title;
 @property(copy) NSString *sectionTitle;       /* optional noninteractive heading before this row */
 @property int cheatID;                        /* stable cheat ID, -1 for other settings */
+@property int editor;                         /* a nested editor entry, or 0 */
 @property(copy) NSArray<NSString *> *choices;   /* nil: an on / off switch, or a slider */
 @property(copy) NSArray<NSNumber *> *values;    /* what each choice sets */
 @property(copy) int (^get)(void);
@@ -305,6 +310,9 @@ static void settings_pointer_used(void);
 @implementation TOTKSettingRow
 -(BOOL)slider{return self.sliderMax>self.sliderMin;}
 -(void)changed:(id)sender{
+#ifdef TOTK_SETTINGS_EDITORS
+ if(self.editor){settings_open_editor(self.editor);return;}
+#endif
  int v=[sender isKindOfClass:NSSlider.class]?((NSSlider *)sender).intValue:[sender isKindOfClass:NSSwitch.class]?((NSSwitch *)sender).state==NSControlStateValueOn:
   self.values[(NSUInteger)MAX(0,((NSPopUpButton *)sender).indexOfSelectedItem)].intValue;
  if(self.set)self.set(v);
@@ -314,6 +322,13 @@ static void settings_pointer_used(void);
  settings_refresh_all();   /* a pick may change another row (frame lock / interpolation) */
 }
 -(void)refresh{
+#ifdef TOTK_SETTINGS_EDITORS
+ if(self.editor){
+  unsigned flag=self.editor==GE_EDITOR_PLAYER?GE_READY_PLAYER:GE_READY_ITEMS;
+  self.control.enabled=(runtime_editors_available()&flag)!=0;
+  return;
+ }
+#endif
  int v=self.get?self.get():0;
  if(self.slider){NSSlider *s=(NSSlider *)self.control;if(s.intValue!=v)s.intValue=v;self.valueLabel.stringValue=self.valueText?self.valueText(v):[NSString stringWithFormat:@"%d",v];return;}
  if(!self.choices){((NSSwitch *)self.control).state=v?NSControlStateValueOn:NSControlStateValueOff;return;}
@@ -807,6 +822,15 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
   if(c==CHEAT_NOCLIP_SPEED&&runtime_cheat_available(c)){row.sliderMin=1;row.sliderMax=50;row.sliderStep=1;}
   [rows addObject:row];
  }
+#ifdef TOTK_SETTINGS_EDITORS
+ TOTKSettingRow *playerEditor=settings_row(settings_text("玩家属性编辑器","Player Editor"),nil,nil,nil,nil);
+ playerEditor.editor=GE_EDITOR_PLAYER;
+ playerEditor.sectionTitle=settings_text("编辑器","Editors");
+ [rows addObject:playerEditor];
+ TOTKSettingRow *itemEditor=settings_row(settings_text("物品编辑器","Inventory Editor"),nil,nil,nil,nil);
+ itemEditor.editor=GE_EDITOR_ITEMS;
+ [rows addObject:itemEditor];
+#endif
  for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;
  if(vr_enabled()){   /* zeldaVR, its own page: the game's render resolution again (the display page's setting), camera, VR settings */
   NSUInteger vr=rows.count;
@@ -911,6 +935,9 @@ static NSString *settings_pad_text(int action, const uint16_t *map, int family) 
 @implementation TOTKFlippedView
 -(BOOL)isFlipped{return YES;}
 @end
+#ifdef TOTK_SETTINGS_EDITORS
+#include "settings_editors.h"
+#endif
 
 @interface TOTKSettingsPanel:NSView
 @property(strong) NSArray<TOTKSettingRow *> *allRows;   /* every page's rows */
@@ -952,6 +979,11 @@ static NSString *settings_pad_text(int action, const uint16_t *map, int family) 
 @property(strong) NSArray<NSNumber *> *padOrder;   /* the controller buttons a controller moves through on the drawing */
 @property(strong) id clickMonitor;   /* any click in the panel hides the controller's highlight */
 @property(strong) NSMutableArray<NSView *> *updatePageTargets;   /* the 更新 page's buttons (update_tab.h) */
+#ifdef TOTK_SETTINGS_EDITORS
+@property(strong) TOTKEditorView *editorView;
+-(void)attachEditor:(TOTKEditorView *)view;
+-(void)leaveEditor;
+#endif
 -(void)selectPage:(NSInteger)page;
 -(void)controllerPad:(RuntimeGamepadState)pad time:(double)now active:(BOOL)active;
 -(void)controllerHighlight;
@@ -1055,9 +1087,15 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
    CGFloat y=scrolling?cursor:body-(k+1)*rh-k*rg,rw=listW-28;k++;cursor+=rh+rg;
    NSView *band=[[NSView alloc] initWithFrame:NSMakeRect(14,y,rw,rh)];band.wantsLayer=YES;
    band.layer.backgroundColor=[NSColor colorWithCalibratedWhite:0 alpha:0.28].CGColor;band.layer.cornerRadius=6;[list addSubview:band];
-   NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-   label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
-   if(r.slider){
+   if(r.editor){
+    NSButton *entry=[NSButton buttonWithTitle:r.title target:r action:@selector(changed:)];
+    entry.frame=band.bounds;entry.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+    entry.bezelStyle=NSBezelStyleRounded;
+    entry.accessibilityLabel=r.title;r.control=entry;
+   }else{
+    NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
+    if(r.slider){
     NSSlider *s=[NSSlider sliderWithValue:r.get?r.get():r.sliderMin minValue:r.sliderMin maxValue:r.sliderMax target:nil action:nil];
     s.continuous=YES;s.frame=NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-20)/2),SETTINGS_POP_W-44,20);r.control=s;
     NSTextField *value=[NSTextField labelWithString:@""];value.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
@@ -1065,6 +1103,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
    }else if(!r.choices){NSSwitch *s=[NSSwitch new];[s sizeToFit];s.frame=NSMakeRect(rw-12-s.frame.size.width,(rh-s.frame.size.height)/2,s.frame.size.width,s.frame.size.height);r.control=s;}
    else{NSPopUpButton *pop=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-26)/2),SETTINGS_POP_W,26) pullsDown:NO];[pop addItemsWithTitles:r.choices];
     pop.enabled=r.set!=nil;r.control=pop;}
+   }
    r.control.refusesFirstResponder=YES;r.control.target=r;r.control.action=@selector(changed:);[band addSubview:r.control];
   }
   [self addSubview:page];return page;
@@ -1161,6 +1200,9 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 }
 -(void)tabChanged:(NSSegmentedControl *)tabs{[self selectPage:tabs.selectedSegment];}
 -(void)selectPage:(NSInteger)page{
+#ifdef TOTK_SETTINGS_EDITORS
+ if(self.editorView)[self leaveEditor];
+#endif
  [self endCapture];
  page=page<0?0:page>=settings_pages()?settings_pages()-1:page;
  /* the drawings need the panel made at their size: it is made again on the next turn of the run loop (not under this
@@ -1177,6 +1219,28 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  [self.bindingsScroll.documentView scrollPoint:NSZeroPoint];   /* the list from its top (moving with a controller scrolls) */
  [self.window makeFirstResponder:self.window.contentView];   /* key 1 and Esc keep reaching the window */
 }
+#ifdef TOTK_SETTINGS_EDITORS
+-(void)attachEditor:(TOTKEditorView *)view{
+ if(!view)return;
+ [view removeFromSuperview];
+ view.frame=self.pages[SETTINGS_PAGE_MODS].frame;
+ self.pages[SETTINGS_PAGE_MODS].hidden=YES;
+ self.tabs.enabled=NO;
+ self.editorView=view;
+ [self addSubview:view];
+ [view rebuild];
+ [self.window makeFirstResponder:self.window.contentView];
+}
+-(void)leaveEditor{
+ [self.editorView stop];
+ [self.editorView removeFromSuperview];
+ self.editorView=nil;
+ self.tabs.enabled=YES;
+ self.pages[SETTINGS_PAGE_MODS].hidden=self.page!=SETTINGS_PAGE_MODS;
+ [self.window makeFirstResponder:self.window.contentView];
+ [self controllerHighlight];
+}
+#endif
 /* The bottom right: on the display page contribute and star; on the key bindings page the list / drawings switch and the
    reset of the device shown (both resets with the list). */
 -(void)layoutFooter{
@@ -1442,7 +1506,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 -(BOOL)controllerEnabled:(NSInteger)i{
  if(i<0||i>=(NSInteger)self.controllerTargets.count)return NO;
  if(self.page==SETTINGS_PAGE_BINDINGS)return YES;
- if(i<(NSInteger)self.rows.count){TOTKSettingRow *r=self.rows[i];return r.set!=nil&&r.control.enabled;}
+ if(i<(NSInteger)self.rows.count){TOTKSettingRow *r=self.rows[i];return (r.editor||r.set!=nil)&&r.control.enabled;}
  return ((NSControl *)self.controllerTargets[i]).enabled;   /* a button after the rows */
 }
 /* The controller's place: drawn only once a controller has moved in the panel (g_settings_controller_active). On the
@@ -1510,6 +1574,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   return;
  }
  TOTKSettingRow *r=self.rows[i];
+ if(r.editor){if(select)[r changed:r.control];return;}
  if(r.slider){if(select)return;NSSlider *s=(NSSlider *)r.control;s.intValue=MAX(r.sliderMin,MIN(r.sliderMax,s.intValue+step*(r.sliderStep?r.sliderStep:5)));}
  else if(r.choices){
   NSPopUpButton *p=(NSPopUpButton *)r.control;NSInteger n=p.numberOfItems;if(n<2)return;
@@ -1534,6 +1599,19 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  }
  int detected=-1,type=runtime_gamepad_type(&detected);if(!type)type=detected;
  const uint64_t confirm=type==GAMEPAD_TYPE_SWITCH?2u:1u,cancel=type==GAMEPAD_TYPE_SWITCH?1u:2u;
+#ifdef TOTK_SETTINGS_EDITORS
+ if(self.editorView){
+  if(edges&cancel){[self.editorView back];return;}
+  if(direction&&(direction!=self.previousDirection||now>=self.repeatAt)){
+   if(direction<=2)[self.editorView move:direction==1?-1:1];
+   else [self.editorView controllerSelect:NO direction:direction==3?-1:1];
+   self.repeatAt=now+(direction==self.previousDirection?0.14:0.4);
+  }
+  self.previousDirection=direction;
+  if(edges&confirm)[self.editorView controllerSelect:YES direction:1];
+  return;
+ }
+#endif
  if(!g_settings_controller_active&&!(edges&cancel)&&(direction||(edges&confirm))){   /* the first move or A shows where the controller is, nothing more */
   g_settings_controller_active=YES;[self controllerHighlight];
   self.previousDirection=direction;self.repeatAt=now+0.4;return;
@@ -1572,6 +1650,26 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 @end
 
 static TOTKSettingsPanel *settingsPanel;
+#ifdef TOTK_SETTINGS_EDITORS
+static void settings_open_editor(int editor){
+ if(!settingsPanel||settingsPanel.editorView)return;
+ __weak TOTKSettingsPanel *weak=settingsPanel;
+ TOTKEditorView *view=[[TOTKEditorView alloc] initWithFrame:settingsPanel.pages[SETTINGS_PAGE_MODS].frame editor:editor
+  leave:^{[weak leaveEditor];}];
+ [settingsPanel attachEditor:view];
+}
+static BOOL settings_editor_key(uint16_t key){
+ TOTKEditorView *view=settingsPanel.editorView;
+ if(!view)return NO;
+ switch(key){
+  case 36:case 76:[view controllerSelect:YES direction:1];return YES;
+  case 123:case 124:[view controllerSelect:NO direction:key==123?-1:1];return YES;
+  case 125:case 126:[view move:key==125?1:-1];return YES;
+  case 53:[view back];return YES;
+ }
+ return NO;
+}
+#endif
 static void settings_refresh_all(void) { [settingsPanel refresh]; }
 /* A mouse click in the panel: the controller's highlight goes until a controller moves again. */
 static void settings_pointer_used(void) { if(!g_settings_controller_active)return;g_settings_controller_active=NO;[settingsPanel controllerHighlight]; }
@@ -1584,12 +1682,23 @@ static void settings_rebuild(void) {
  if(!window||!settingsOpen)return;
  NSInteger page=settingsPanel.page,index=settingsPanel.controllerIndex;
  NSPoint scroll=settingsPanel.modsScroll.contentView.bounds.origin;
+#ifdef TOTK_SETTINGS_EDITORS
+ TOTKEditorView *editor=settingsPanel.editorView;
+ settingsPanel.editorView=nil;
+#endif
  settings_panel_replace();[settingsPanel center];[settingsPanel refresh];
  if(settingsPanel.page==page){
   settingsPanel.controllerIndex=MAX(0,MIN(index,(NSInteger)settingsPanel.controllerTargets.count-1));
   if(page==SETTINGS_PAGE_MODS)[settingsPanel.modsScroll.documentView scrollPoint:scroll];
   [settingsPanel controllerHighlight];
  }
+#ifdef TOTK_SETTINGS_EDITORS
+ if(editor){
+  __weak TOTKSettingsPanel *weak=settingsPanel;
+  editor.leave=^{[weak leaveEditor];};
+  [settingsPanel attachEditor:editor];
+ }
+#endif
 }
 /* The panel in the headset (zeldaVR, "按建议 都做", 2026-10-30: hold the left X on a Quest controller to open it, the
    Quest buttons then work it by name): while it is open with VR on, its layers are drawn into a bitmap ten times a
@@ -1616,7 +1725,12 @@ static void settings_show(int open) {   /* main thread */
  /* With VR running, the first opening shows the VR page (user 2026-10-30: "启动vr的时候 打开设置 默认打开vr tab"); later ones
     the page left last. */
  {static int vrPageShown;if(open&&!vrPageShown&&vr_enabled()){vrPageShown=1;g_settings_page=SETTINGS_PAGE_VR;}}
- if(open){g_settings_controller_active=NO;settings_panel_replace();}else [settingsPanel endCapture];
+ if(open){g_settings_controller_active=NO;settings_panel_replace();}else{
+  [settingsPanel endCapture];
+#ifdef TOTK_SETTINGS_EDITORS
+  if(settingsPanel.editorView)[settingsPanel leaveEditor];
+#endif
+ }
  settingsOpen=open;
  runtime_gamepad_text_capture(open);
  if(open){runtime_input_clear();[settingsPanel center];[settingsPanel refresh];[(TOTKInputView *)window.contentView setCursorAutoHideEnabled:NO];}

@@ -6,6 +6,10 @@
    written: runtime_fs_save_busy tells the window close to wait until the save is done (runtime/frontend.m). */
 #include "autoload.h"
 #include "runtime.h"
+#include <TargetConditionals.h>
+#if defined(TOTK_GAME_V143) && !TARGET_OS_IPHONE
+#include "game_editors.h"
+#endif
 #include "fs_host.h"
 #include "game_version.h"
 #include <dirent.h>
@@ -250,6 +254,10 @@ static unsigned open_file(uint64_t *out, const char *path, int mode) {
     int fd = open(p, (mode & OPEN_WRITE ? (mode & OPEN_READ ? O_RDWR : O_WRONLY) : O_RDONLY) | O_NOFOLLOW);
     if (fd < 0) return errno_result();
     runtime_autoload_save_file_opened(path);   /* TOTK_AUTOLOAD: a slot's caption.sav starts the presses, its progress.sav ends them */
+#if defined(TOTK_GAME_V143) && !TARGET_OS_IPHONE
+    const char *file = strrchr(path, '/');
+    if (kind == M_SAVE && !save_writer && file && !strcmp(file, "/progress.sav"))runtime_editors_save_opened();
+#endif
     pthread_mutex_lock(&lock);
     for (int i = 0; i < NFILES; i++) if (files[i].fd <= 0) {
         files[i] = (File){fd, mode, save_writer}; *out = FILE_BASE + (uint64_t)i; pthread_mutex_unlock(&lock);

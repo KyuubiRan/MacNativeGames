@@ -326,8 +326,8 @@ static void performance_config(int mode,int cfg) {if(mode<0||mode>1)runtime_fail
    launcher sets to the app's first preferred language (BCP 47, e.g. "pt-BR"; it follows a per-app language), or else
    the Mac's current locale, mapped by game_language.h (regional variants as on the console: en-GB, fr-CA, es-419, and pt-BR
    only in the 1.4.3 build and in Breath of the Wild 1.9.0, whose RomFS have the official USpt text). */
-static uint64_t desired_language(void) {
- const char *explicit=getenv("TOTK_LANG");char code[8]={0};
+void runtime_game_language_code(char code[8]) {
+ const char *explicit=getenv("TOTK_LANG");memset(code,0,8);
  if(explicit){if(strlen(explicit)>7)runtime_fail("language code too long");memcpy(code,explicit,strlen(explicit));}
  else {
   char language[16]={0},script[8]={0},region[4]={0};const char *tag=getenv("TOTK_LOCALE");
@@ -355,6 +355,10 @@ static uint64_t desired_language(void) {
   const char *selected=game_language(language,script,region,brazil);
   memcpy(code,selected,strlen(selected));
  }
+}
+static uint64_t desired_language(void) {
+ char code[8];runtime_game_language_code(code);
+ const char *explicit=getenv("TOTK_LANG");
  uint64_t result;memcpy(&result,code,8);
  fprintf(stderr,"[totk] language: %s (TOTK_LANG=%s TOTK_LOCALE=%s)\n",code,explicit?explicit:"-",getenv("TOTK_LOCALE")?getenv("TOTK_LOCALE"):"-");
  return result;

@@ -92,6 +92,9 @@ static void pickup_player_update(void *player) {
     uintptr_t receiver = components ? pickup_ptr((void *)components,0x128) : 0;
     if (receiver && pickup_ptr((void *)components,0x3a8)==(uintptr_t)player)
         pickup_tick((void *)receiver);
+#ifdef TOTK_GAME_EDITORS_TICK
+    TOTK_GAME_EDITORS_TICK(player);
+#endif
 }
 static void patch_pickup_assist(Module *m) {
     const uint64_t pickupSites[] = {0x446078};

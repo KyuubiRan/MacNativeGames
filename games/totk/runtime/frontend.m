@@ -10,6 +10,9 @@
 #include <pthread.h>
 #include "runtime.h"
 #include "game_version.h"
+#if defined(TOTK_GAME_V143) && !defined(TOTK_SETTINGS_EDITORS)
+#define TOTK_SETTINGS_EDITORS 1
+#endif
 #include "totk_ui_lang.h"
 #include "gamepad_layout.h"
 #import "playtime.h"
@@ -125,6 +128,9 @@ static int hud_average_fps(void);
 static void hud_overlay_mode_changed(void);
 /* The settings panel (key 1, settings_panel.h): while it is open the game gets no keyboard or mouse input. */
 static int settingsOpen;
+#ifdef TOTK_SETTINGS_EDITORS
+static BOOL settings_editor_key(uint16_t key);
+#endif
 static void settings_show(int open);
 /* Mouse mode (the settings panel, runtime/gamepad.m): while it is on and the window has the keyboard, the window holds the
    pointer -- moved to the window's centre, detached from the mouse and hidden -- and sends the mouse's buttons and
@@ -311,7 +317,17 @@ static int front_modifier_down(NSEvent *e){
  /* AppKit normally handles menu equivalents first. If a Command event reaches
     this view, offer it to the menu rather than turning its key into gameplay. */
  if(e.modifierFlags&NSEventModifierFlagCommand){[NSApp.mainMenu performKeyEquivalent:e];return;}
- if(textEntryOpen)return;if(settingsOpen&&e.keyCode!=18){if(e.keyCode==53)settings_show(0);return;}runtime_input_key(e.keyCode,1);
+ if(textEntryOpen)return;
+ if(settingsOpen&&e.keyCode!=18){
+#ifdef TOTK_SETTINGS_EDITORS
+  if(settings_editor_key(e.keyCode))return;
+#endif
+  if(e.keyCode==53){
+   settings_show(0);
+  }
+  return;
+ }
+ runtime_input_key(e.keyCode,1);
 }
 -(void)keyUp:(NSEvent *)e{runtime_input_key(e.keyCode,0);}
 /* Shift, Control and Option, left and right apart, are keys of the layout (keyboard_map.h); they come as flag changes.
@@ -642,6 +658,35 @@ static CGPathRef mirror_path(CGSize z,int eye){   /* +1; eye -1: the whole recta
 }
 -(NSView *)hitTest:(NSPoint)p{(void)p;return nil;}
 @end
+/* The software keyboard can edit a settings field without closing the panel or handing input back to the game. */
+#include "text_keyboard.h"
+static __weak TOTKTextBar *openBar;   /* main thread only */
+#ifdef TOTK_SETTINGS_EDITORS
+static void settings_editor_keyboard(NSString *prompt,NSString *initial,BOOL digits,void (^completion)(NSString *)){
+ if(!window||openBar)return;
+ NSView *content=window.contentView;
+ TOTKTextBar *bar=[[TOTKTextBar alloc] initWithFrame:content.bounds];
+ bar.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+ bar.maxUnits=128;
+ bar.digitsOnly=digits;
+ [bar buildWithPrompt:prompt initial:initial secure:NO];
+ __weak TOTKTextBar *weakBar=bar;
+ bar.done=^(NSString *value){
+  [weakBar removeFromSuperview];
+  openBar=nil;
+  textEntryOpen=0;
+  [window makeFirstResponder:window.contentView];
+  front_mouse_update();
+  completion(value);
+ };
+ openBar=bar;
+ textEntryOpen=1;
+ [content addSubview:bar];
+ [window makeFirstResponder:bar.field];
+ [bar startController];
+ front_mouse_update();
+}
+#endif
 #include "settings_panel.h"
 /* The live FPS in the menu bar: a menu of the game's own, after its app menu on the left, whose title is the frame rate
    ("60 FPS", "50+50 FPS" while frame interpolation shows generated frames), refreshed twice a second with the value the
@@ -922,8 +967,6 @@ void runtime_front_run(void(*callback)(void)){
  }
 }
 /* AppKit text entry, including controller navigation; independent of the renderer. */
-#include "text_keyboard.h"
-static __weak TOTKTextBar *openBar;   /* main thread only */
 void runtime_front_text_test(const char *op,const char *text){
  NSString *o=[NSString stringWithUTF8String:op],*t=[NSString stringWithUTF8String:text?text:""]?:@"";
  dispatch_async(dispatch_get_main_queue(), ^{

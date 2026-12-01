@@ -78,6 +78,10 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 }
 #include "cheats_patch_v143.h"
 #include "camera_sensitivity_v143.h"
+#if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
+static void game_editors_tick(void *player);
+#define TOTK_GAME_EDITORS_TICK game_editors_tick
+#endif
 #include "pickup_assist_v143.h"
 #include "cheats_items_v143.h"
 #include "cheats_world_v143.h"
@@ -100,6 +104,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
 #include "cheats_enemy_hp_v143.h"
 #include "cheats_noclip_v143.h"
 #include "cheats_gloom_v143.h"
+#include "game_editors_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
  * explicit time-factor path still constructs {factor / 30, factor} every
@@ -1931,6 +1936,9 @@ void runtime_game_patches(Module *m) {
     patch_fov(m);   /* after aspect_install: Vert+ may hold the same load */
     patch_shadow_res(m);
     patch_dof(m);
+#if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
+    if(!getenv("TOTK_EXPORT_IOS"))game_editors_install(m);
+#endif
     const char *enabled = getenv("TOTK_FPS60");
     if (enabled && !strcmp(enabled, "0")) {
         fprintf(stderr, "[totk] 1.4.3 shipping frame controller (TOTK_FPS60=0)\n");
