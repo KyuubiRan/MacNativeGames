@@ -937,6 +937,23 @@ static NSString *settings_pad_text(int action, const uint16_t *map, int family) 
 @implementation TOTKFlippedView
 -(BOOL)isFlipped{return YES;}
 @end
+
+static NSScrollView *settings_scroll_view(NSRect frame) {
+ NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:frame];
+ /* Keep the viewport width fixed when the document starts or stops overflowing. */
+ scroll.scrollerStyle=NSScrollerStyleOverlay;
+ scroll.hasVerticalScroller=YES;
+ scroll.autohidesScrollers=YES;
+ scroll.horizontalScrollElasticity=NSScrollElasticityNone;
+ scroll.drawsBackground=NO;
+ scroll.borderType=NSNoBorder;
+ return scroll;
+}
+
+static CGFloat settings_scroll_gutter(void) {
+ return [NSScroller scrollerWidthForControlSize:NSControlSizeRegular scrollerStyle:NSScrollerStyleOverlay];
+}
+
 #ifdef TOTK_SETTINGS_EDITORS
 #include "settings_editors.h"
 #endif
@@ -1070,9 +1087,8 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   BOOL scrolling=p==SETTINGS_PAGE_MODS||listH>body;
   NSView *list=page;CGFloat listW=W;
   if(scrolling){
-   NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:page.bounds];
-   scroll.hasVerticalScroller=YES;scroll.autohidesScrollers=YES;scroll.drawsBackground=NO;scroll.borderType=NSNoBorder;
-   [scroll tile];listW=scroll.contentSize.width;
+   NSScrollView *scroll=settings_scroll_view(page.bounds);
+   listW=fmax(0,NSWidth(page.bounds)-settings_scroll_gutter());
    list=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,listW,fmax(body,listH))];
    scroll.documentView=list;[page addSubview:scroll];
    if(p==SETTINGS_PAGE_MODS)self.modsScroll=scroll;
@@ -1159,7 +1175,8 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 }
 /* The key bindings page: a line of help, the column titles, and the actions in a scrolling list. */
 -(NSView *)bindingsPageWithFrame:(NSRect)frame{
- NSView *page=[[NSView alloc] initWithFrame:frame];CGFloat w=frame.size.width,h=frame.size.height,bw=w-28;
+ NSView *page=[[NSView alloc] initWithFrame:frame];CGFloat w=frame.size.width,h=frame.size.height;
+ CGFloat listW=fmax(0,w-settings_scroll_gutter()),bw=listW-28;
  CGFloat cx2=bw-6-SETTINGS_CELL_W,cx1=cx2-SETTINGS_CELL_GAP-SETTINGS_CELL_W,cx0=cx1-SETTINGS_CELL_GAP-SETTINGS_CELL_W;
  NSColor *dim=[NSColor colorWithCalibratedWhite:0.7 alpha:1];
  NSTextField *help=[NSTextField wrappingLabelWithString:settings_text(
@@ -1170,9 +1187,8 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  CGFloat xs[4]={24,14+cx0,14+cx1,14+cx2},ws[4]={cx0-16,SETTINGS_CELL_W,SETTINGS_CELL_W,SETTINGS_CELL_W};
  for(int i=0;i<4;i++){NSTextField *t=[NSTextField labelWithString:titles[i]];t.font=[NSFont systemFontOfSize:11 weight:NSFontWeightSemibold];t.textColor=dim;
   t.alignment=i?NSTextAlignmentCenter:NSTextAlignmentLeft;t.lineBreakMode=NSLineBreakByTruncatingTail;t.frame=NSMakeRect(xs[i],h-50,ws[i],16);[page addSubview:t];if(i==3)self.padHeader=t;}
- NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(0,0,w,fmax(0,h-54))];
- scroll.hasVerticalScroller=YES;scroll.autohidesScrollers=YES;scroll.drawsBackground=NO;scroll.borderType=NSNoBorder;
- TOTKFlippedView *list=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,w,0)];
+ NSScrollView *scroll=settings_scroll_view(NSMakeRect(0,0,w,fmax(0,h-54)));
+ TOTKFlippedView *list=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,listW,0)];
  int count;const SettingsAction *actions=settings_actions(&count);CGFloat y=0;
  for(int i=0;i<count;i++){
   const SettingsAction *a=&actions[i];
@@ -1198,7 +1214,7 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
   if(a->action<KEYMAP_SWITCH_BUTTONS||a->action==SETTINGS_BIND_PANEL)[self.bindingTargets addObject:band];
   y+=SETTINGS_BIND_ROW_H;
  }
- list.frame=NSMakeRect(0,0,w,y+4);scroll.documentView=list;[page addSubview:scroll];self.bindingsScroll=scroll;
+ list.frameSize=NSMakeSize(listW,y+4);scroll.documentView=list;[page addSubview:scroll];self.bindingsScroll=scroll;
  return page;
 }
 -(void)tabChanged:(NSSegmentedControl *)tabs{[self selectPage:tabs.selectedSegment];}

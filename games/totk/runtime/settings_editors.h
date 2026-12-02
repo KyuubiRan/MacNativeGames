@@ -271,13 +271,11 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     [self syncControls];
 }
 -(TOTKFlippedView *)scrollBody:(CGFloat)top {
-    NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(12,top,self.bounds.size.width-24,
-        MAX(0,self.bounds.size.height-top-25))];
-    scroll.hasVerticalScroller=YES;
-    scroll.autohidesScrollers=YES;
-    scroll.drawsBackground=NO;
+    NSScrollView *scroll=settings_scroll_view(NSMakeRect(12,top,self.bounds.size.width-24,
+        MAX(0,self.bounds.size.height-top-25)));
     [self addSubview:scroll];
-    TOTKFlippedView *body=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,scroll.contentSize.width,0)];
+    CGFloat width=MAX(0,NSWidth(scroll.bounds)-settings_scroll_gutter());
+    TOTKFlippedView *body=[[TOTKFlippedView alloc] initWithFrame:NSMakeRect(0,0,width,0)];
     scroll.documentView=body;
     return body;
 }
@@ -384,18 +382,17 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         [self button:settings_text("清除余料","Clear Fuse") action:@selector(clearFuse:) tag:0
              frame:NSMakeRect(width-107,39,95,28) parent:self];
     }
-    NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(14,73,width-28,MAX(0,self.bounds.size.height-98))];
-    scroll.hasVerticalScroller=YES;scroll.autohidesScrollers=NO;
-    scroll.scrollerStyle=NSScrollerStyleLegacy;
-    [scroll tile];
-    self.table=[[NSTableView alloc] initWithFrame:NSMakeRect(0,0,scroll.contentSize.width,scroll.contentSize.height)];
+    NSScrollView *scroll=settings_scroll_view(NSMakeRect(14,73,width-28,MAX(0,self.bounds.size.height-98)));
+    scroll.drawsBackground=YES;
+    self.table=[[NSTableView alloc] initWithFrame:scroll.bounds];
     self.table.headerView=nil;
     self.table.rowHeight=37;
+    self.table.intercellSpacing=NSMakeSize(0,self.table.intercellSpacing.height);
     self.table.usesAlternatingRowBackgroundColors=YES;
     self.table.dataSource=self;self.table.delegate=self;
     self.table.target=self;self.table.action=@selector(rowClicked:);
     NSTableColumn *column=[[NSTableColumn alloc] initWithIdentifier:@"item"];
-    column.width=scroll.contentSize.width;
+    column.width=NSWidth(scroll.bounds);
     [self.table addTableColumn:column];self.table.columnAutoresizingStyle=NSTableViewLastColumnOnlyAutoresizingStyle;
     scroll.documentView=self.table;
     [self addSubview:scroll];[self.focusOrder addObject:self.table];
@@ -421,6 +418,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     }else{catalogEntry=entry;actor=entry[@"actor"];}
     NSTableCellView *cell=[table makeViewWithIdentifier:@"editor-item" owner:self];
     CGFloat itemWidth=column.width;
+    CGFloat detailX=itemWidth-settings_scroll_gutter()-98;
     if(!cell){
         cell=[[NSTableCellView alloc] initWithFrame:NSMakeRect(0,0,table.bounds.size.width,37)];
         cell.identifier=@"editor-item";
@@ -428,11 +426,9 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         icon.imageScaling=NSImageScaleProportionallyUpOrDown;
         cell.imageView=icon;[cell addSubview:icon];
         NSTextField *label=[self label:@"" size:13];
-        label.frame=NSMakeRect(47,10,itemWidth-168,18);
         cell.textField=label;[cell addSubview:label];
         NSTextField *extra=[self label:@"" size:12];
         extra.identifier=@"detail";
-        extra.frame=NSMakeRect(itemWidth-111,10,94,18);
         extra.alignment=NSTextAlignmentRight;
         [cell addSubview:extra];
     }
@@ -447,10 +443,10 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
             name=[NSString stringWithFormat:@"%@ · %@",name,[self titleForActor:editor_actor(item->fuse)]];
     }
     cell.textField.stringValue=name;
-    cell.textField.frame=NSMakeRect(47,10,itemWidth-168,18);
+    cell.textField.frame=NSMakeRect(47,10,detailX-57,18);
     for(NSView *view in cell.subviews)if([view.identifier isEqualToString:@"detail"]){
         NSTextField *detail=(NSTextField *)view;
-        detail.frame=NSMakeRect(itemWidth-111,10,94,18);
+        detail.frame=NSMakeRect(detailX,10,94,18);
         detail.stringValue=suffix;
     }
     NSString *file=[catalogEntry[@"icon"] isKindOfClass:NSString.class]?catalogEntry[@"icon"]:nil;

@@ -337,6 +337,8 @@ int main(int argc,char **argv){@autoreleasepool{
     reaches the final toggle, wraps back to the top, and scrolls correctly when wrapping upward to the bottom. */
  CHECK(settingsPanel.frame.size.height<=window.contentView.bounds.size.height-8);
  CHECK(settingsPanel.modsScroll&&settingsPanel.modsScroll.hasVerticalScroller);
+ CHECK(settingsPanel.modsScroll.scrollerStyle==NSScrollerStyleOverlay);
+ CHECK(NSWidth(settingsPanel.modsScroll.documentView.frame)+settings_scroll_gutter()==settingsPanel.modsScroll.contentSize.width);
  CHECK(settingsPanel.modsScroll.documentView.frame.size.height>settingsPanel.modsScroll.contentSize.height);
  CHECK(settingsPanel.rows.lastObject.control.enclosingScrollView==settingsPanel.modsScroll);
  CHECK(settingsPanel.rows.firstObject.control.superview.frame.size.height==SETTINGS_ROW_H);
@@ -435,14 +437,27 @@ int main(int argc,char **argv){@autoreleasepool{
  NSTableCellView *material=[editor.table viewAtColumn:0 row:0 makeIfNecessary:YES];
  NSView *detail=nil;
  for(NSView *view in material.subviews)if([view.identifier isEqualToString:@"detail"])detail=view;
- CHECK(detail&&NSMaxX([material convertRect:detail.frame toView:editor.table])<=
-       NSMaxX(editor.table.enclosingScrollView.documentVisibleRect));
+ NSScrollView *itemsScroll=editor.table.enclosingScrollView;
+ NSSize itemsScrollSize=itemsScroll.frame.size;
+ CGFloat viewportWidth=itemsScroll.contentSize.width;
+ CGFloat columnWidth=editor.table.tableColumns.firstObject.width;
+ CHECK(itemsScroll.scrollerStyle==NSScrollerStyleOverlay);
+ CHECK(detail&&NSMaxX([material convertRect:detail.frame toView:editor.table])+settings_scroll_gutter()<=
+       NSMaxX(itemsScroll.documentVisibleRect));
+ /* Two rows overflow; one filtered row fits. The scrollbar must not affect the row width. */
+ itemsScroll.frameSize=NSMakeSize(itemsScrollSize.width,60);
+ [itemsScroll tile];
+ CHECK(!itemsScroll.verticalScroller.hidden&&itemsScroll.contentSize.width==viewportWidth);
  editor.focus=[editor.focusOrder indexOfObject:editor.search];
  [editor controllerSelect:YES direction:1];
  CHECK(textEntryOpen&&openBar);
  openBar.done(@"Mushroom");
  CHECK(!textEntryOpen&&[editor.search.stringValue isEqualToString:@"Mushroom"]);
  CHECK(editor.results.count==1);
+ [itemsScroll tile];
+ CHECK(itemsScroll.verticalScroller.hidden&&itemsScroll.contentSize.width==viewportWidth);
+ CHECK(editor.table.tableColumns.firstObject.width==columnWidth);
+ itemsScroll.frameSize=itemsScrollSize;
  [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
  [editor deleteItem:nil];CHECK(editorSent.kind==GE_PLAYER_APPLY);
  [editor back];CHECK(editor.page==EDITOR_ITEM);
