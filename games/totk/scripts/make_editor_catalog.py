@@ -49,6 +49,9 @@ NON_POUCH_DEALS = {'NotPushToPouch', 'HeartContainer', 'StaminaContainer', 'Ener
 BUFF_IDS = dict(ResistHot=1, ResistBurn=2, ResistCold=3, ResistElectric=4, SwimSpeedUp=8,
                 AttackUp=14, AttackUpCold=15, AttackUpHot=16, AttackUpThunderstorm=17,
                 QuietnessUp=20, DefenseUp=26, AllSpeed=27, MiasmaGuard=28, NotSlippy=41, LightEmission=43)
+MODIFIER_MESSAGES = ('AttackUpWeapon', 'AttackUpWeaponPlus', 'AttackUpBow', 'AttackUpBowPlus',
+                     'ToughnessUp', 'ToughnessUpPlus', 'FinishBlow', 'LongThrow', 'RapidShot',
+                     'SpreadShot5', 'GuardUp', 'GuardUpPlus')
 NO_BUFF_NAMES = {'CNzh': '无', 'TWzh': '無', 'JPja': 'なし', 'KRko': '없음', 'USen': 'None', 'EUen': 'None',
                  'EUde': 'Keiner', 'EUfr': 'Aucun', 'USfr': 'Aucun', 'EUes': 'Ninguno', 'USes': 'Ninguno',
                  'EUit': 'Nessuno', 'EUnl': 'Geen', 'EUru': 'Нет', 'USpt': 'Nenhum'}
@@ -601,7 +604,10 @@ def prepare(index, image_path, output):
         items = item_entries(sources, pouch, names, recipes)
         attachments = attachment_entries(sources, sources.table('AttachmentActorInfo'), pouch, names)
         buffs = buff_entries(cooking, names)
-        catalog = dict(schema=SCHEMA, version=VERSION, source=source, items=items, attachments=attachments, buffs=buffs)
+        modifiers = {key: {'names': {lang: texts['buff'][key] for lang, texts in names.items() if key in texts['buff']}}
+                     for key in MODIFIER_MESSAGES}
+        catalog = dict(schema=SCHEMA, version=VERSION, source=source, items=items, attachments=attachments,
+                       buffs=buffs, modifiers=modifiers)
         raw = json.dumps(catalog, ensure_ascii=False, separators=(',', ':')).encode()
         icons = sorted({row['icon'] for row in (*items, *attachments) if row['icon']})
         output.mkdir(parents=True, exist_ok=True)

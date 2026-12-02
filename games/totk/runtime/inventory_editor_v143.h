@@ -284,6 +284,11 @@ static int inventory_slot(const InventoryContext *ctx,const void *list,int categ
            (inventory_read_enum(ctx->data,&slot->effectType,&slot->effect,inventory_type)&1)&&
            (inventory_read_int(ctx->data,&row->modifierValue,&slot->effect,inventory_value)&1)){
             row->modifier=inventory_modifier_index(slot->effectType);
+            if(category==GE_BOW&&row->modifier==8){
+                /* Previous editor builds exposed the unused ThreeWayZoom effect as a custom modifier. */
+                row->modifier=0;
+            }
+            if(!row->modifier)row->modifierValue=0;
             if((unsigned)row->modifier<sizeof inventory_modifier_names/sizeof inventory_modifier_names[0])row->fields|=GE_MODIFIER;
         }
         if((category==GE_WEAPON||category==GE_SHIELD)&&
@@ -423,7 +428,7 @@ static GameEditorStatus inventory_verify(const InventoryContext *ctx,const GameE
 }
 
 static int inventory_modifier_category(int category,int modifier,int value) {
-    static const unsigned weapon=0x007f,bow=0x039f,shield=0x0c19;
+    static const unsigned weapon=0x007f,bow=0x029f,shield=0x0c19;
     unsigned allowed=category==GE_WEAPON?weapon:category==GE_BOW?bow:shield;
     return (unsigned)modifier<12&&(allowed&(1u<<modifier))&&value>=0&&(!value||modifier);
 }
@@ -542,7 +547,6 @@ static int inventory_prepare_equipment(const InventoryContext *ctx,const Invento
     GameEditorItem *value=&prepared->item;
     if(changed&GE_MODIFIER){
         if(!inventory_modifier_category(value->category,wanted->modifier,wanted->modifierValue))return 0;
-        if(wanted->modifier==GE_MODIFIER_THREE_SHOT&&!inventory_bow_three_shot_supported)return 0;
         value->modifier=wanted->modifier;
         value->modifierValue=wanted->modifierValue;
         prepared->effectType=inventory_hash(inventory_modifier_names[value->modifier],0);

@@ -107,6 +107,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
 @property(strong) NSArray<NSDictionary *> *catalog,*attachments,*buffs;
 @property(strong) NSDictionary<NSString *,NSDictionary *> *entries;
 @property(strong) NSDictionary<NSString *,NSDictionary *> *fuseEntries;
+@property(strong) NSDictionary<NSString *,NSDictionary *> *modifierNames;
 @property(strong) NSMutableDictionary<NSNumber *,NSTextField *> *playerFields;
 @property(strong) NSMutableSet<NSNumber *> *dirty;
 @property(strong) NSMutableArray<NSControl *> *focusOrder;
@@ -150,6 +151,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         self.catalog=catalog[@"items"];
         self.attachments=catalog[@"attachments"];
         self.buffs=catalog[@"buffs"];
+        self.modifierNames=catalog[@"modifiers"];
         NSMutableDictionary *items=[NSMutableDictionary dictionary];
         for(NSDictionary *entry in self.catalog)if(entry[@"actor"])items[entry[@"actor"]]=entry;
         self.entries=items;
@@ -688,6 +690,8 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         if(_original.fields&GE_MODIFIER){
             self.modifier=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
             [self populateModifiers];
+            self.modifier.target=self;
+            self.modifier.action=@selector(changeModifier:);
             [self band:settings_text("附魔","Modifier") body:body y:y control:self.modifier];y+=40;
             [self itemField:2 title:settings_text("附魔数值","Modifier Value") value:_draft.modifierValue body:body y:y];y+=40;
         }
@@ -719,23 +723,45 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
 }
 -(void)populateModifiers {
     /* Native 1.4.3 modifier IDs. The backend repeats the type and value checks for the actual actor. */
-    const struct { int id; const char *zh,*en; unsigned categories; } mods[]={
-        {0,"无","None",0xff},{1,"攻击力提升","Attack Up",(1<<GE_WEAPON)|(1<<GE_BOW)},
-        {2,"攻击力提升＋","Attack Up+",(1<<GE_WEAPON)|(1<<GE_BOW)},
-        {3,"耐久提升","Durability Up",0xff},{4,"耐久提升＋","Durability Up+",0xff},
-        {5,"终结一击","Critical Hit",1<<GE_WEAPON},{6,"远投","Long Throw",1<<GE_WEAPON},
-        {7,"速射","Quick Shot",1<<GE_BOW},{GE_MODIFIER_THREE_SHOT,"三连发","Three-Shot Burst",1<<GE_BOW},
-        {9,"五连发","Five-Shot Burst",1<<GE_BOW},{10,"盾防御提升","Shield Guard Up",1<<GE_SHIELD},
-        {11,"盾防御提升＋","Shield Guard Up+",1<<GE_SHIELD}
+    const struct { int id,value; unsigned categories; const char *key,*bowKey,*zh,*en; } mods[]={
+        {0,0,0xff,NULL,NULL,"无","None"},
+        {1,3,(1<<GE_WEAPON)|(1<<GE_BOW),"AttackUpWeapon","AttackUpBow","攻击力提升 +","Attack Up +"},
+        {2,7,(1<<GE_WEAPON)|(1<<GE_BOW),"AttackUpWeaponPlus","AttackUpBowPlus","攻击力提升大 +","Attack Up +"},
+        {3,5,0xff,"ToughnessUp",NULL,"耐用度提升","Durability Up"},
+        {4,10,0xff,"ToughnessUpPlus",NULL,"耐用度提升大","Durability Up +"},
+        {5,0,1<<GE_WEAPON,"FinishBlow",NULL,"结束暴击","Critical Hit"},
+        {6,0,1<<GE_WEAPON,"LongThrow",NULL,"远距离投掷","Long Throw"},
+        {7,0,1<<GE_BOW,"RapidShot",NULL,"速射","Quick Shot"},
+        {9,0,1<<GE_BOW,"SpreadShot5",NULL,"5连发","Five-Shot Burst"},
+        {10,3,1<<GE_SHIELD,"GuardUp",NULL,"盾防护提升 +","Shield Guard Up +"},
+        {11,7,1<<GE_SHIELD,"GuardUpPlus",NULL,"盾防护提升大 +","Shield Guard Up +"},
     };
     for(unsigned i=0;i<sizeof mods/sizeof *mods;i++)if(mods[i].categories&(1u<<_draft.category)){
-        [self.modifier addItemWithTitle:settings_text(mods[i].zh,mods[i].en)];self.modifier.lastItem.tag=mods[i].id;
+        const char *key=_draft.category==GE_BOW&&mods[i].bowKey?mods[i].bowKey:mods[i].key;
+        NSString *title=settings_text(mods[i].zh,mods[i].en);
+        if(key)title=[self name:self.modifierNames[@(key)] fallback:title];
+        if(mods[i].value&&[title hasSuffix:@"+"]&&(mods[i].id<=2||mods[i].id>=10))
+            title=[title stringByAppendingFormat:@"%d",mods[i].value];
+        [self.modifier addItemWithTitle:title];
+        self.modifier.lastItem.tag=mods[i].id;
+        self.modifier.lastItem.representedObject=@(mods[i].value);
     }
     if([self.modifier indexOfItemWithTag:_draft.modifier]<0){
         [self.modifier addItemWithTitle:[NSString stringWithFormat:settings_text("当前附魔（%d）","Current Modifier (%d)"),_draft.modifier]];
         self.modifier.lastItem.tag=_draft.modifier;
     }
     [self.modifier selectItemWithTag:_draft.modifier];
+}
+-(void)changeModifier:(NSPopUpButton *)sender {
+    NSMenuItem *item=sender.selectedItem;
+    NSInteger selected=item.tag;
+    if(selected&&selected==_draft.modifier)return;
+    NSNumber *value=item.representedObject;
+    if(!value)return;
+    _draft.modifier=(int32_t)selected;
+    _draft.modifierValue=value.intValue;
+    self.itemFields[@2].stringValue=[NSString stringWithFormat:@"%d",_draft.modifierValue];
+    self.itemFields[@2].enabled=sender.enabled&&selected!=0;
 }
 -(void)chooseFuse:(id)sender {
     (void)sender;
@@ -761,13 +787,14 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         switch(key.intValue){
             case 0:r->quantity=number;if(number!=_original.quantity)cmd.changed|=GE_QUANTITY;break;
             case 1:r->durability=number;if(number!=_original.durability)cmd.changed|=GE_DURABILITY;break;
-            case 2:r->modifierValue=number;if(number!=_original.modifierValue)cmd.changed|=GE_MODIFIER;break;
+            case 2:r->modifierValue=number;break;
             case 3:r->fuseDurability=number;if(number!=_original.fuseDurability)cmd.changed|=GE_FUSE_DURABILITY;break;
         }
     }
     if(self.modifier){
         r->modifier=(int32_t)self.modifier.selectedItem.tag;
-        if(r->modifier!=_original.modifier)cmd.changed|=GE_MODIFIER;
+        if(!r->modifier)r->modifierValue=0;
+        if(r->modifier!=_original.modifier||r->modifierValue!=_original.modifierValue)cmd.changed|=GE_MODIFIER;
     }
     if(self.stars){
         r->armorStars=(int32_t)self.stars.selectedItem.tag;
@@ -823,6 +850,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
             if(control==self.focusOrder.firstObject)continue;
             control.enabled=canWrite;
         }
+        if(self.modifier&&self.modifier.selectedItem.tag==0)self.itemFields[@2].enabled=NO;
     }
     for(NSNumber *key in self.groupButtons){
         unsigned group=key.unsignedIntValue;

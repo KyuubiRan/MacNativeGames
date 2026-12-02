@@ -18,10 +18,12 @@ void runtime_editors_snapshot(GameEditorSnapshot *out){
  out->ready=editorOpen==GE_EDITOR_PLAYER?GE_READY_PLAYER:GE_READY_ITEMS;
  out->player=(GameEditorPlayer){.readable=(1u<<GE_GROUP_COUNT)-1,.writable=(1u<<GE_GROUP_COUNT)-1,
   .life=12,.maxLife=12,.stamina=1000,.maxStamina=1000,.extraStamina=375,.batteryCells=3,.stablePoints=2,.rupees=321};
- out->count=3;
+ out->count=4;
  out->items[0]=(GameEditorItem){.actor="Item_Fruit_A",.category=GE_MATERIAL,.quantity=7,.maximum=999,.fields=GE_QUANTITY,.identity=1};
  out->items[1]=(GameEditorItem){.actor="Item_Mushroom_A",.category=GE_MATERIAL,.quantity=8,.maximum=999,.fields=GE_QUANTITY,.identity=2};
  out->items[2]=(GameEditorItem){.actor="Obj_Camera",.category=GE_KEY,.quantity=1,.fields=GE_ITEM_PROTECTED,.identity=3};
+ out->items[3]=(GameEditorItem){.actor="Weapon_Bow_032",.category=GE_BOW,.quantity=1,.durability=40,
+   .modifier=1,.modifierValue=28,.fields=GE_DURABILITY|GE_MODIFIER,.identity=4};
  if(editorSerial){out->resultID=editorSerial;out->result=GE_OK;}
 }
 GameEditorStatus runtime_editors_submit(const GameEditorCommand *cmd,uint64_t *request){
@@ -461,6 +463,33 @@ int main(int argc,char **argv){@autoreleasepool{
  NSTextField *protectedDetail=nil;
  for(NSView *view in protectedItem.subviews)if([view.identifier isEqualToString:@"detail"])protectedDetail=(NSTextField *)view;
  CHECK(protectedItem.alphaValue<1&&[protectedDetail.stringValue isEqualToString:@"不可修改"]);
+ [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
+ [[editor.focusOrder objectAtIndex:2] performClick:nil];
+ [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_BOW&&editor.results.count==1);
+ [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
+ NSPopUpButton *modifier=editor.modifier;
+ NSTextField *modifierValue=editor.itemFields[@2];
+ CHECK(modifierValue.intValue==28&&[modifier indexOfItemWithTag:8]<0);
+ CHECK([[modifier itemAtIndex:[modifier indexOfItemWithTag:9]].title isEqualToString:@"5连发"]);
+ editor.focus=[editor.focusOrder indexOfObject:modifier];
+ [editor controllerSelect:NO direction:1];
+ CHECK(modifier.selectedItem.tag==2&&modifierValue.intValue==7);
+ [modifier selectItemWithTag:0];
+ [modifier sendAction:modifier.action to:modifier.target];
+ CHECK(modifierValue.intValue==0);
+ [modifier selectItemWithTag:1];
+ [modifier sendAction:modifier.action to:modifier.target];
+ CHECK(modifierValue.intValue==3);
+ modifierValue.stringValue=@"123";
+ [modifier sendAction:modifier.action to:modifier.target];
+ CHECK(modifierValue.intValue==123);
+ [editor.saveItemButton performClick:nil];
+ CHECK(editorSent.kind==GE_ITEM_EDIT&&editorSent.changed==GE_MODIFIER&&
+       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123);
+ [editor refresh];CHECK(editor.page==EDITOR_OWNED);
+ [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
+ [(NSButton *)editor.focusOrder.lastObject performClick:nil];
+ [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_KEY);
  [editor chooseRow:0];CHECK(editor.page==EDITOR_OWNED);
  [editor back];[editor back];
  CHECK(!settingsPanel.editorView&&editorOpen==GE_EDITOR_CLOSED);
