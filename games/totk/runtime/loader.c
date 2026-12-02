@@ -239,6 +239,13 @@ static void map_module(Module *m,const char *dir) {
  /* The main module gets one private, writable page after its rewritten image. The
     real-time frame-step patch reads its two floats from this page via ADRP. */
  m->size=page_up(m->file_size)+(!strcmp(m->name,"main")?0x4000:0);
+#if defined(TOTK_GAME_V143)
+ /* Leave the rewriter's padding and the frame controls in place. Runtime veneers have their own RX page. */
+ if(!strcmp(m->name,"main")&&!getenv("TOTK_EXPORT_IOS")){
+  m->runtime_code_off=m->size;
+  m->size+=0x4000;
+ }
+#endif
  m->base=mmap(NULL,m->size,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
  need(m->base!=MAP_FAILED,"map module");need(fread(m->base,1,m->file_size,f)==m->file_size,"read image");fclose(f);
  unsigned char digest[32];CC_SHA256(m->base,(CC_LONG)m->file_size,digest);char hex[65];
@@ -317,6 +324,11 @@ static void seal(Module *m) {
  size_t patch_end=page_up(m->file_size);
  need(mprotect(m->base+m->patch_off,patch_end-m->patch_off,PROT_READ|PROT_EXEC)==0,"patch RX");
  sys_icache_invalidate(m->base,rx);sys_icache_invalidate(m->base+m->patch_off,patch_end-m->patch_off);
+ if(m->runtime_code_off){
+  size_t code_size=m->size-m->runtime_code_off;
+  need(mprotect(m->base+m->runtime_code_off,code_size,PROT_READ|PROT_EXEC)==0,"runtime code RX");
+  sys_icache_invalidate(m->base+m->runtime_code_off,code_size);
+ }
 }
 static void check_permissions(Module *m) {
  mach_vm_address_t a=(uintptr_t)m->base,end=a+m->size;
@@ -326,7 +338,8 @@ static void check_permissions(Module *m) {
   need(mach_vm_region(mach_task_self(),&a,&size,VM_REGION_BASIC_INFO_64,(vm_region_info_t)&info,&count,&obj)==KERN_SUCCESS&&a==requested&&size>0,"mapped region query");
   if(obj)mach_port_deallocate(mach_task_self(),obj);
   uint64_t off=a-(uintptr_t)m->base;
-  vm_prot_t expected=off>=page_up(m->file_size)?(VM_PROT_READ|VM_PROT_WRITE):
+  vm_prot_t expected=m->runtime_code_off&&off>=m->runtime_code_off?(VM_PROT_READ|VM_PROT_EXECUTE):
+   off>=page_up(m->file_size)?(VM_PROT_READ|VM_PROT_WRITE):
    (off<page_up(m->text_end)||off>=m->patch_off)?(VM_PROT_READ|VM_PROT_EXECUTE):
    ((off>=page_up(m->text_end)&&off<(m->data_off&~0x3fffULL))||off==m->key_off)?VM_PROT_READ:(VM_PROT_READ|VM_PROT_WRITE);
   need(info.protection==expected,"module permission mismatch");a+=size;

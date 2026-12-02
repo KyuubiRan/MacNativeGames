@@ -23,7 +23,7 @@ void runtime_editors_snapshot(GameEditorSnapshot *out){
  out->items[1]=(GameEditorItem){.actor="Item_Mushroom_A",.category=GE_MATERIAL,.quantity=8,.maximum=999,.fields=GE_QUANTITY,.identity=2};
  out->items[2]=(GameEditorItem){.actor="Obj_Camera",.category=GE_KEY,.quantity=1,.fields=GE_ITEM_PROTECTED,.identity=3};
  out->items[3]=(GameEditorItem){.actor="Weapon_Bow_032",.category=GE_BOW,.quantity=1,.durability=40,
-   .modifier=1,.modifierValue=28,.fields=GE_DURABILITY|GE_MODIFIER,.identity=4};
+   .modifier=1,.modifierValue=28,.bowBaseShots=1,.fields=GE_DURABILITY|GE_MODIFIER|GE_BOW_SHOTS,.identity=4};
  if(editorSerial){out->resultID=editorSerial;out->result=GE_OK;}
 }
 GameEditorStatus runtime_editors_submit(const GameEditorCommand *cmd,uint64_t *request){
@@ -467,6 +467,11 @@ int main(int argc,char **argv){@autoreleasepool{
  [[editor.focusOrder objectAtIndex:2] performClick:nil];
  [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_BOW&&editor.results.count==1);
  [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
+ NSPopUpButton *shots=editor.bowShots;
+ CHECK(shots&&shots.numberOfItems==4&&[shots.selectedItem.title isEqualToString:@"原版（×1）"]);
+ editor.focus=[editor.focusOrder indexOfObject:shots];
+ [editor controllerSelect:NO direction:-1];
+ CHECK(shots.selectedItem.tag==3&&editor.modifier.selectedItem.tag==1);
  NSPopUpButton *modifier=editor.modifier;
  NSTextField *modifierValue=editor.itemFields[@2];
  CHECK(modifierValue.intValue==28&&[modifier indexOfItemWithTag:8]<0);
@@ -484,8 +489,8 @@ int main(int argc,char **argv){@autoreleasepool{
  [modifier sendAction:modifier.action to:modifier.target];
  CHECK(modifierValue.intValue==123);
  [editor.saveItemButton performClick:nil];
- CHECK(editorSent.kind==GE_ITEM_EDIT&&editorSent.changed==GE_MODIFIER&&
-       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123);
+ CHECK(editorSent.kind==GE_ITEM_EDIT&&editorSent.changed==(GE_MODIFIER|GE_BOW_SHOTS)&&
+       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123&&editorSent.replacement.bowShots==3);
  [editor refresh];CHECK(editor.page==EDITOR_OWNED);
  [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
  [(NSButton *)editor.focusOrder.lastObject performClick:nil];

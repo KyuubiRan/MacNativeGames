@@ -19,11 +19,12 @@ typedef enum {
 
 enum {
     GE_QUANTITY = 1u << 0, GE_DURABILITY = 1u << 1, GE_MODIFIER = 1u << 2,
-    GE_FUSE = 1u << 3, GE_FUSE_DURABILITY = 1u << 4, GE_ARMOR_STARS = 1u << 5,
+    GE_FUSE = 1u << 3, GE_FUSE_DURABILITY = 1u << 4, GE_ARMOR_STARS = 1u << 5, GE_BOW_SHOTS = 1u << 6,
     GE_ITEM_PROTECTED = 1u << 8, GE_ITEM_EQUIPPED = 1u << 9, GE_ITEM_COPYABLE = 1u << 10,
 };
 enum { GE_EDITOR_CLOSED, GE_EDITOR_PLAYER, GE_EDITOR_ITEMS };
 enum { GE_READY_PLAYER = 1u << 0, GE_READY_ITEMS = 1u << 1 };
+enum { GE_BOW_MAX_SHOTS = 3, GE_BOW_FIVE_WAY = 9 };
 typedef enum {
     GE_EDIT_OPEN, GE_EDIT_LOADING, GE_EDIT_PAUSED, GE_EDIT_SAVING, GE_EDIT_HOLDING, GE_EDIT_EQUIPMENT
 } GameEditorBlock;
@@ -42,6 +43,7 @@ typedef struct {
     char actor[GE_NAME], fuse[GE_NAME];
     int32_t category, slot, quantity, maximum;
     int32_t durability, durabilityMax, modifier, modifierValue, fuseDurability, armorStars;
+    int32_t bowShots, bowBaseShots;                /* zero uses the bow's original shot count */
     uint32_t fields;
     uint64_t identity;
 } GameEditorItem;

@@ -167,7 +167,8 @@ static void patch_realtime(Module *m){
      * signed RX segment, so these bytes must be emitted by export-ios rather
      * than written after the app starts. */
     uint64_t stub=(m->text_end+15)&~15ULL;
-    if(data+0x4000!=m->size||stub+16>((m->text_end+0x3fff)&~0x3fffULL))runtime_fail("1.4.3 frame-step patch layout");
+    if(data+0x4000!=(m->runtime_code_off?m->runtime_code_off:m->size)||stub+16>((m->text_end+0x3fff)&~0x3fffULL))
+        runtime_fail("1.4.3 frame-step patch layout");
     const Patch guards[]={
         {0x3e5658,0x1e210808,0},{0x2daa54,0xbd425260,0},{0x2daa58,0x52a84e08,0},
         {0x2daa6c,0x5e21d800,0},{0x2daa70,0x1e201820,0},{0x2daa74,0x1e2c1001,0},{0x2daa78,0x1e210800,0}};
@@ -2148,7 +2149,8 @@ static void picture_mode_restore(uint8_t *page){
 static void patch_output_res(Module *m){
     unsigned w,h;if(!runtime_output_res(&w,&h))return;
     uint64_t data=(m->file_size+0x3fff)&~0x3fffULL,stub=((m->text_end+15)&~15ULL)+16;
-    if(data+0x4000!=m->size||stub+28>((m->text_end+0x3fff)&~0x3fffULL))runtime_fail("1.4.3 output patch layout");
+    if(data+0x4000!=(m->runtime_code_off?m->runtime_code_off:m->size)||stub+28>((m->text_end+0x3fff)&~0x3fffULL))
+        runtime_fail("1.4.3 output patch layout");
     const Patch guards[]={
         {0xbdb578,0xd280f008,0},{0xbdb584,0xf2c08708,0},
         {0x3dcb28,0xd360fc64,0},{0x3dcb2c,0xf9028663,0},{0x3dcb30,0xd001ac08,0}};
