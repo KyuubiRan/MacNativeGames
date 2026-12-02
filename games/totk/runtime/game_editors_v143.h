@@ -5,6 +5,7 @@
 
 #if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
 #include "player_editor_v143.h"
+#include "inventory_bow_v143.h"
 #include "inventory_editor_v143.h"
 
 static pthread_mutex_t editors_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -331,7 +332,10 @@ static void game_editors_install(Module *m) {
     if(!editors_save_root)return;
     int support=0;
     if(player_editor_install(m))support|=GE_READY_PLAYER;
-    if(inventory_editor_install(m)&&editors_equipment_life_install(m))support|=GE_READY_ITEMS;
+    if(inventory_editor_install(m)&&editors_equipment_life_install(m)){
+        inventory_bow_install(m);
+        support|=GE_READY_ITEMS;
+    }
     atomic_store_explicit(&editors_support,support,memory_order_release);
     fprintf(stderr,"[editors] 1.4.3 player=%d inventory=%d\n",!!(support&GE_READY_PLAYER),!!(support&GE_READY_ITEMS));
 }

@@ -542,6 +542,7 @@ static int inventory_prepare_equipment(const InventoryContext *ctx,const Invento
     GameEditorItem *value=&prepared->item;
     if(changed&GE_MODIFIER){
         if(!inventory_modifier_category(value->category,wanted->modifier,wanted->modifierValue))return 0;
+        if(wanted->modifier==GE_MODIFIER_THREE_SHOT&&!inventory_bow_three_shot_supported)return 0;
         value->modifier=wanted->modifier;
         value->modifierValue=wanted->modifierValue;
         prepared->effectType=inventory_hash(inventory_modifier_names[value->modifier],0);

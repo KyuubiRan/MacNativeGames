@@ -724,7 +724,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         {2,"攻击力提升＋","Attack Up+",(1<<GE_WEAPON)|(1<<GE_BOW)},
         {3,"耐久提升","Durability Up",0xff},{4,"耐久提升＋","Durability Up+",0xff},
         {5,"终结一击","Critical Hit",1<<GE_WEAPON},{6,"远投","Long Throw",1<<GE_WEAPON},
-        {7,"速射","Quick Shot",1<<GE_BOW},{8,"三连变焦","Three-Shot Zoom",1<<GE_BOW},
+        {7,"速射","Quick Shot",1<<GE_BOW},{GE_MODIFIER_THREE_SHOT,"三连发","Three-Shot Burst",1<<GE_BOW},
         {9,"五连发","Five-Shot Burst",1<<GE_BOW},{10,"盾防御提升","Shield Guard Up",1<<GE_SHIELD},
         {11,"盾防御提升＋","Shield Guard Up+",1<<GE_SHIELD}
     };
