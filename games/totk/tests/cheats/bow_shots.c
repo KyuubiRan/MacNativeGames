@@ -24,7 +24,6 @@ static unsigned pickup_word(const void *base,size_t offset) {
     memcpy(&value,(const uint8_t *)base+offset,sizeof value);
     return value;
 }
-
 #include "cheats_patch_v143.h"
 #include "inventory_bow_v143.h"
 
@@ -142,7 +141,8 @@ static void verify_native_save_queue(Module *image) {
     put(data,0x2d0,2);
     put_pointer(data,0x2d8,queue);
     /* The actual setter queues the raw value. The game then consults the field's allowed values. */
-    uint32_t type=inventory_bow_pack(2,GE_BOW_MAX_SHOTS);
+    GameEditorBow settings={GE_BOW_SPREAD,GE_BOW_MAX_SHOTS,GE_BOW_MAX_ANGLE};
+    uint32_t type=inventory_bow_pack(2,settings);
     inventory_bow_native_enum(data,type,handle,key);
     assert((pickup_word(data,0x2e0)&0xfffff)==1);
     assert(queue[0]==type&&queue[1]==1&&queue[2]==member&&queue[3]==0);
@@ -157,7 +157,7 @@ static void verify_native_save_queue(Module *image) {
         uint32_t count=pickup_word(parsed,0x38),*values;
         memcpy(&values,parsed+0x40,sizeof values);
         assert(!memcmp(values,native_types,sizeof native_types));
-        assert(count==sizeof native_types/sizeof *native_types+(bow?7*GE_BOW_MAX_SHOTS:0));
+        assert(count==sizeof native_types/sizeof *native_types+(bow?7*GE_BOW_MAX_SHOTS*(GE_BOW_MAX_ANGLE+2):0));
         assert(atomic_load(&inventory_bow_schema_ready)==bow);
         /* The original EnumArray parser publishes these two temporary fields at +0x40 and +0x48. */
         put(entries,0x90,count);
@@ -170,7 +170,7 @@ static void verify_native_save_queue(Module *image) {
             /* The attached bow has a stock AttackUpPlus ordinal and a custom shot count.
                The held-equipment writeback must queue the original packed type again. */
             uint8_t held[0x660]={0};
-            held[0x654]=GE_BOW_MAX_SHOTS<<4;
+            put(held,0x654,inventory_bow_payload(settings)|BOW_SCATTER_FLAG);
             put(held,0x4f8,2);
             put(data,0x2e0,0);
             store_held_bow(image->base+call_target(image,0x282ac0),data,native_types[2],handle,key,held,GE_BOW);
@@ -192,8 +192,9 @@ int main(int argc,char **argv) {
     assert(image.base!=MAP_FAILED);
 
     pthread_jit_write_protect_np(0);
-    static const size_t callSites[]={0x20c3b20,0x1b2cea0,0x20a607c,0x20af794,0x20b1924,
-                                     0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac,0x282ac0};
+    static const size_t callSites[]={0x20c3b20,0xdcdc30,0x20a607c,0x20af794,0x20b1924,
+                                     0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac,0x282ac0,
+                                     0x1b0808c,0x1b0810c,0x1b07f78,0x1b07ef4};
     for(unsigned i=0;i<sizeof callSites/sizeof *callSites;i++)load(input,&image,callSites[i],4);
     load(input,&image,0xd4b8c4,0x20);
     load(input,&image,0xd4bba0,0xac);
@@ -209,6 +210,7 @@ int main(int argc,char **argv) {
     assert(!inventory_bow_install(&image)&&!cheatStubTop&&pickup_word(image.base,0xd4b8c4)==0xb944fa88);
     put(image.base,0x209a844,0x97835673);
     assert(inventory_bow_install(&image)&&inventory_bow_supported);
+    assert(pickup_word(image.base,0xdcdc30)==0xb906567f);
 
     /* Stop after the native effect switch, before it needs world services. */
     put(image.base,0xd4b8e4,0xd65f03c0);
@@ -216,60 +218,84 @@ int main(int argc,char **argv) {
     put(image.base,0x20c3b24,0x528000e0); /* mov w0, #7 */
     put(image.base,0x20c3b28,0xa8c27bfd); /* ldp x29, x30, [sp], #32 */
     put(image.base,0x20c3b2c,0xd65f03c0);
-    put(image.base,0x1b07ef4,0x1e2e1000); /* fmov s0, #1.0 */
-    put(image.base,0x1b07ef8,0xd65f03c0);
+    const size_t getters[]={0x1b0808c,0x1b0810c,0x1b07f78,0x1b07ef4};
+    for(unsigned i=0;i<sizeof getters/sizeof *getters;i++){
+        put(image.base,getters[i]+4,i?0x1e2e1000:0x52800040); /* float 1.0 or int 2 */
+        put(image.base,getters[i]+8,0xa8c27bfd);
+        put(image.base,getters[i]+12,0xd65f03c0);
+    }
     sys_icache_invalidate(image.base,image.size);
     pthread_jit_write_protect_np(1);
 
-    float (*spread)(const void *)=(void *)(image.base+call_target(&image,0x1b2cea0));
+    float (*spread)(const void *)=(void *)(image.base+0x1b07ef4);
+    int (*rapid)(const void *)=(void *)(image.base+0x1b0808c);
+    float (*rapid_interval)(const void *)=(void *)(image.base+0x1b0810c);
+    float (*shot_interval)(const void *)=(void *)(image.base+0x1b07f78);
     int (*index)(uint32_t)=(void *)(image.base+0x20c3b20);
     verify_native_save_queue(&image);
     inventory_bow_native_parameter=capture_parameter;
     inventory_bow_native_enum=capture_enum;
     assert(index(0x12345678)==7&&index(bow_legacy_three_way)==0);
-    assert(inventory_bow_stored_shots(bow_legacy_three_way)==3);
-    assert(inventory_bow_stored_shots(0x4d4e4232)==3&&index(0x4d4e4232)==2);
-    assert(!inventory_bow_stored_shots(inventory_bow_pack(0,GE_BOW_MAX_SHOTS+1)));
+    GameEditorBow legacy={GE_BOW_SPREAD,3,GE_BOW_DEFAULT_ANGLE};
+    assert(editor_bow_equal(inventory_bow_unpack(bow_legacy_three_way),legacy));
+    assert(editor_bow_equal(inventory_bow_unpack(0x4d4e4232),legacy)&&index(0x4d4e4232)==2);
+    assert(inventory_bow_pack(2,legacy)==0x4d4e4232);
+    assert(!inventory_bow_unpack(inventory_bow_pack(0,(GameEditorBow){GE_BOW_RAPID,GE_BOW_MAX_SHOTS+1,0})).count);
+    assert(!inventory_bow_valid((GameEditorBow){GE_BOW_SPREAD,2,GE_BOW_MAX_ANGLE+1}));
     int32_t normal=7;
     inventory_bow_spawn_parameter(NULL,NULL,&normal,0x12345678);
     assert(effect_parameter==7);
 
     uint8_t bow[0x660];
     const int modifiers[]={0,1,2,3,4,7,9};
-    for(int shots=1;shots<=GE_BOW_MAX_SHOTS;shots++){
-        for(size_t i=0;i<sizeof modifiers/sizeof *modifiers;i++){
-            int modifier=modifiers[i],effective=modifier==GE_BOW_FIVE_WAY?5:shots;
-            uint32_t raw=inventory_bow_pack(modifier,shots);
-            assert(inventory_bow_stored_shots(raw)==(unsigned)shots&&index(raw)==modifier);
-            inventory_bow_spawn_parameter(NULL,NULL,&normal,raw);
-            memset(bow,0,sizeof bow);
-            bow[0x654]=0x06;
-            put(bow,0x4f8,(uint32_t)effect_parameter);
-            put(bow,0x4fc,10007);
-            put(bow,0x644,30);
-            apply_bow(image.base+0xd4b8c4,bow);
-            assert(pickup_word(bow,0x4f8)==(unsigned)modifier&&pickup_word(bow,0x4fc)==10007);
-            assert(pickup_word(bow,0x650)==(unsigned)effective&&inventory_bow_live_shots(bow)==(unsigned)shots);
-            assert((bow[0x654]&7)==(0x06|(effective>1)));
-            assert(inventory_bow_effective_shots(bow)==(unsigned)effective);
-            assert(pickup_word(bow,0x644)==(modifier==1||modifier==2?10037:30));
-            assert(spread(bow)==(modifier==GE_BOW_FIVE_WAY?1.0f:3.0f));
-            inventory_bow_writeback(NULL,0,NULL,0,bow);
-            assert(effect_type==raw);
-            inventory_bow_copy_type=raw;
-            inventory_bow_copy_effect(NULL,1,NULL,0,GE_BOW);
-            assert(effect_type==raw);
-            inventory_bow_copy_effect(NULL,1,NULL,0,GE_WEAPON);
-            assert(effect_type==1);
-            inventory_bow_copy_type=0;
+    const int angles[]={0,3,8,18,25,45,90,135,GE_BOW_MAX_ANGLE};
+    for(int mode=GE_BOW_RAPID;mode<=GE_BOW_SPREAD;mode++){
+        for(int shots=1;shots<=GE_BOW_MAX_SHOTS;shots++){
+            for(size_t i=0;i<sizeof modifiers/sizeof *modifiers;i++){
+                int modifier=modifiers[i],effective=modifier==GE_BOW_FIVE_WAY?5:shots;
+                int angle=mode==GE_BOW_SPREAD?angles[shots-1]:0;
+                GameEditorBow settings={mode,shots,angle};
+                uint32_t raw=inventory_bow_pack(modifier,settings);
+                assert(editor_bow_equal(inventory_bow_unpack(raw),settings)&&index(raw)==modifier);
+                inventory_bow_spawn_parameter(NULL,NULL,&normal,raw);
+                assert(effect_parameter==inventory_bow_spawn_modifier(raw));
+                memset(bow,0,sizeof bow);
+                bow[0x654]=0x06;
+                put(bow,0x4f8,(uint32_t)effect_parameter);
+                put(bow,0x4fc,10007);
+                put(bow,0x644,30);
+                apply_bow(image.base+0xd4b8c4,bow);
+                assert(pickup_word(bow,0x4f8)==(unsigned)modifier&&pickup_word(bow,0x4fc)==10007);
+                assert(editor_bow_equal(inventory_bow_live_settings(bow),settings));
+                int five=modifier==GE_BOW_FIVE_WAY;
+                assert(pickup_word(bow,0x650)==(unsigned)(five||mode==GE_BOW_SPREAD?effective:0));
+                unsigned flag=effective<=1?0:five||mode==GE_BOW_SPREAD?BOW_SCATTER_FLAG:BOW_RAPID_FLAG;
+                assert((bow[0x654]&7)==(4|flag));
+                assert(inventory_bow_effective_shots(bow)==(unsigned)effective);
+                assert(pickup_word(bow,0x644)==(modifier==1||modifier==2?10037:30));
+                assert(spread(bow)==(!five&&mode==GE_BOW_SPREAD?(float)angle:1.0f));
+                assert(rapid(bow)==(mode==GE_BOW_RAPID?shots:2));
+                assert(rapid_interval(bow)==(mode==GE_BOW_RAPID?4.0f:1.0f));
+                assert(shot_interval(bow)==(!five&&mode==GE_BOW_SPREAD?2.0f:1.0f));
+                inventory_bow_writeback(NULL,0,NULL,0,bow);
+                assert(effect_type==raw);
+                inventory_bow_copy_type=raw;
+                inventory_bow_copy_effect(NULL,1,NULL,0,GE_BOW);
+                assert(effect_type==raw);
+                inventory_bow_copy_effect(NULL,1,NULL,0,GE_WEAPON);
+                assert(effect_type==1);
+                inventory_bow_copy_type=0;
+            }
         }
     }
 
     put(bow,0x4f8,0);
     put(bow,0x650,0); /* the native single-shot branch does not require a positive count */
-    bow[0x654]=0x96;
+    put(bow,0x654,0x1904);
     apply_bow(image.base+0xd4b8c4,bow);
-    assert(!inventory_bow_live_shots(bow)&&inventory_bow_effective_shots(bow)==1&&bow[0x654]==6&&spread(bow)==1.0f);
+    assert(!inventory_bow_live_settings(bow).count&&inventory_bow_effective_shots(bow)==1&&bow[0x654]==4&&spread(bow)==1.0f);
+    bow[0x654]|=BOW_RAPID_FLAG;
+    assert(inventory_bow_effective_shots(bow)==2&&rapid_interval(bow)==1.0f);
     inventory_bow_writeback(NULL,0x12345678,NULL,0,bow);
     assert(effect_type==0x12345678);
     void *heldWriteback=image.base+call_target(&image,0x282ac0);
@@ -278,6 +304,6 @@ int main(int argc,char **argv) {
     store_held_bow(heldWriteback,NULL,native_types[3],NULL,0,NULL,GE_SHIELD);
     assert(effect_type==native_types[3]); /* Other gear keeps its existing writeback. */
     assert(!munmap(image.base,image.size));
-    puts("pass: bow count transport, native effects, writeback, copy, and reset");
+    puts("pass: bow modes, native parameters, save writeback, copy, and reset");
     return 0;
 }

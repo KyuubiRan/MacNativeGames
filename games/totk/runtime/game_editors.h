@@ -25,6 +25,16 @@ enum {
 enum { GE_EDITOR_CLOSED, GE_EDITOR_PLAYER, GE_EDITOR_ITEMS };
 enum { GE_READY_PLAYER = 1u << 0, GE_READY_ITEMS = 1u << 1 };
 enum { GE_BOW_MAX_SHOTS = 9, GE_BOW_FIVE_WAY = 9 }; /* One primary arrow and eight additional arrows. */
+enum { GE_BOW_DEFAULT_ANGLE = 3, GE_BOW_MAX_ANGLE = 180 };
+enum { GE_BOW_ORIGINAL, GE_BOW_RAPID, GE_BOW_SPREAD };
+typedef struct {
+    int32_t mode, count, angle;
+} GameEditorBow;
+
+static inline int editor_bow_equal(GameEditorBow a,GameEditorBow b) {
+    return a.mode==b.mode&&a.count==b.count&&a.angle==b.angle;
+}
+
 typedef enum {
     GE_EDIT_OPEN, GE_EDIT_LOADING, GE_EDIT_PAUSED, GE_EDIT_SAVING, GE_EDIT_HOLDING, GE_EDIT_EQUIPMENT
 } GameEditorBlock;
@@ -43,7 +53,8 @@ typedef struct {
     char actor[GE_NAME], fuse[GE_NAME];
     int32_t category, slot, quantity, maximum;
     int32_t durability, durabilityMax, modifier, modifierValue, fuseDurability, armorStars;
-    int32_t bowShots, bowBaseShots;                /* zero uses the bow's original shot count */
+    int32_t bowBaseShots;
+    GameEditorBow bow;
     uint32_t fields;
     uint64_t identity;
 } GameEditorItem;

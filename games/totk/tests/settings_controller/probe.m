@@ -468,7 +468,19 @@ int main(int argc,char **argv){@autoreleasepool{
  [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_BOW&&editor.results.count==1);
  [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
  NSTextField *shots=editor.itemFields[@(GE_EDITOR_BOW_SHOTS_FIELD)];
- CHECK(shots&&shots.editable&&shots.stringValue.length==0&&[shots.placeholderString isEqualToString:@"原版（×1）"]);
+ NSTextField *angle=editor.itemFields[@(GE_EDITOR_BOW_ANGLE_FIELD)];
+ CHECK(shots&&shots.editable&&!shots.enabled&&shots.intValue==1&&!angle.enabled);
+ CHECK(editor.bowMode.enabled&&editor.bowMode.selectedItem.tag==GE_BOW_ORIGINAL);
+ editor.focus=[editor.focusOrder indexOfObject:editor.bowMode];
+ [editor controllerSelect:NO direction:1];
+ CHECK(editor.bowMode.selectedItem.tag==GE_BOW_RAPID&&shots.enabled&&shots.intValue==2&&!angle.enabled);
+ [editor controllerSelect:NO direction:1];
+ CHECK(editor.bowMode.selectedItem.tag==GE_BOW_SPREAD&&shots.enabled&&angle.enabled&&angle.intValue==GE_BOW_DEFAULT_ANGLE);
+ editor.focus=[editor.focusOrder indexOfObject:angle];
+ [editor controllerSelect:YES direction:1];
+ CHECK(textEntryOpen&&openBar.digitsOnly);
+ openBar.done(@"18");
+ CHECK(!textEntryOpen&&angle.intValue==18);
  editor.focus=[editor.focusOrder indexOfObject:shots];
  [editor controllerSelect:YES direction:1];
  CHECK(textEntryOpen&&openBar.digitsOnly);
@@ -493,11 +505,16 @@ int main(int argc,char **argv){@autoreleasepool{
  uint64_t priorSerial=editorSerial;
  shots.stringValue=[NSString stringWithFormat:@"%d",GE_BOW_MAX_SHOTS+1];
  [editor.saveItemButton performClick:nil];
- CHECK((editorSerial==priorSerial&&[editor.message containsString:[NSString stringWithFormat:@"0–%d",GE_BOW_MAX_SHOTS]]));
+ CHECK((editorSerial==priorSerial&&[editor.message containsString:[NSString stringWithFormat:@"1–%d",GE_BOW_MAX_SHOTS]]));
  shots.stringValue=@"7";
+ angle.stringValue=@"181";
+ [editor.saveItemButton performClick:nil];
+ CHECK(editorSerial==priorSerial&&[editor.message containsString:@"0–180°"]);
+ angle.stringValue=@"18";
  [editor.saveItemButton performClick:nil];
  CHECK(editorSent.kind==GE_ITEM_EDIT&&editorSent.changed==(GE_MODIFIER|GE_BOW_SHOTS)&&
-       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123&&editorSent.replacement.bowShots==7);
+       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123&&
+       editor_bow_equal(editorSent.replacement.bow,(GameEditorBow){GE_BOW_SPREAD,7,18}));
  [editor refresh];CHECK(editor.page==EDITOR_OWNED);
  [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
  [(NSButton *)editor.focusOrder.lastObject performClick:nil];

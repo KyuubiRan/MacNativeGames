@@ -295,7 +295,7 @@ static int inventory_slot(const InventoryContext *ctx,const void *list,int categ
                 row->fields|=GE_BOW_SHOTS;
                 row->bowBaseShots=inventory_positive_field(info,0x104);
                 if(!row->bowBaseShots)row->bowBaseShots=1;
-                row->bowShots=(int32_t)inventory_bow_stored_shots(slot->effectType);
+                row->bow=inventory_bow_unpack(slot->effectType);
             }
         }
         if((category==GE_WEAPON||category==GE_SHIELD)&&
@@ -391,7 +391,7 @@ static int inventory_items_match(const GameEditorItem *seen,const GameEditorItem
     return (!(fields&GE_QUANTITY)||seen->quantity==wanted->quantity)&&
         (!(fields&GE_DURABILITY)||seen->durability==wanted->durability)&&
         (!(fields&GE_MODIFIER)||(seen->modifier==wanted->modifier&&seen->modifierValue==wanted->modifierValue))&&
-        (!(fields&GE_BOW_SHOTS)||seen->bowShots==wanted->bowShots)&&
+        (!(fields&GE_BOW_SHOTS)||editor_bow_equal(seen->bow,wanted->bow))&&
         (!(fields&GE_FUSE)||!strcmp(seen->fuse,wanted->fuse))&&
         (!(fields&(GE_FUSE|GE_FUSE_DURABILITY))||seen->fuseDurability==wanted->fuseDurability)&&
         (!(fields&GE_ARMOR_STARS)||seen->armorStars==wanted->armorStars);
@@ -557,11 +557,11 @@ static int inventory_prepare_equipment(const InventoryContext *ctx,const Invento
         value->modifierValue=wanted->modifierValue;
     }
     if(changed&GE_BOW_SHOTS){
-        if(value->category!=GE_BOW||(unsigned)wanted->bowShots>GE_BOW_MAX_SHOTS)return 0;
-        value->bowShots=wanted->bowShots;
+        if(value->category!=GE_BOW||!inventory_bow_valid(wanted->bow))return 0;
+        value->bow=wanted->bow;
     }
     if(changed&(GE_MODIFIER|GE_BOW_SHOTS)){
-        prepared->effectType=value->bowShots?inventory_bow_pack(value->modifier,value->bowShots):
+        prepared->effectType=value->bow.count?inventory_bow_pack(value->modifier,value->bow):
             inventory_hash(inventory_modifier_names[value->modifier],0);
     }
     if(changed&(GE_FUSE|GE_FUSE_DURABILITY)){
@@ -630,8 +630,9 @@ static int inventory_held_matches(const void *actor,const GameEditorItem *wanted
         if((changed&GE_MODIFIER)&&(pickup_word(gear,0x4f8)!=(uint32_t)wanted->modifier||
            pickup_word(gear,0x4fc)!=(uint32_t)wanted->modifierValue))return 0;
         if(changed&GE_BOW_SHOTS){
-            uint32_t count=wanted->modifier==GE_BOW_FIVE_WAY?5u:(uint32_t)(wanted->bowShots?wanted->bowShots:wanted->bowBaseShots);
-            if(inventory_bow_live_shots(gear)!=(unsigned)wanted->bowShots||
+            unsigned count=(unsigned)(wanted->bow.count?wanted->bow.count:wanted->bowBaseShots);
+            if(wanted->modifier==GE_BOW_FIVE_WAY)count=5;
+            if(!editor_bow_equal(inventory_bow_live_settings(gear),wanted->bow)||
                (count&&inventory_bow_effective_shots(gear)!=count))return 0;
         }
     }
@@ -945,7 +946,7 @@ static GameEditorStatus inventory_add(const InventoryContext *ctx,const GameEdit
     int64_t fuseLife=copy&&*fuse?item->fuseDurability:-1;
     /* The load reconciliation at 0xd610f4 requires the sword's native ownership bit. */
     uint32_t previousBowType=inventory_bow_copy_type;
-    inventory_bow_copy_type=copy&&category==GE_BOW&&item->bowShots?inventory_bow_pack((int)modifier,item->bowShots):0;
+    inventory_bow_copy_type=copy&&category==GE_BOW&&item->bow.count?inventory_bow_pack((int)modifier,item->bow):0;
     int added=inventory_add_native(ctx->pouch,&name,&fuse,(unsigned)category,item->quantity,!unique,9,0,
                                   modifier,modifierValue,life,fuseLife,-1,-1,&slot,1);
     inventory_bow_copy_type=previousBowType;
