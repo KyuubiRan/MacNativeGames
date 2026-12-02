@@ -30,6 +30,8 @@ static unsigned pickup_word(const void *base,size_t offset) {
 
 extern void apply_bow(void *patch,void *bow);
 extern void read_bow_schema(void *patch,void *row,const void *record,void *heap,const void *resolver,uint32_t field);
+extern void store_held_bow(void *patch,void *data,uint32_t type,const void *handle,uint32_t field,
+                           const void *gear,int category);
 __asm__(".text\n"
         ".p2align 2\n"
         "_apply_bow:\n"
@@ -52,6 +54,20 @@ __asm__(".text\n"
         "blr x16\n"
         "ldp x29, x30, [sp, #0x30]\n"
         "add sp, sp, #0x40\n"
+        "ret\n"
+        "_store_held_bow:\n"
+        "stp x22, x23, [sp, #-0x20]!\n"
+        "str x30, [sp, #0x10]\n"
+        "mov x16, x0\n"
+        "mov x0, x1\n"
+        "mov w1, w2\n"
+        "mov x2, x3\n"
+        "mov w3, w4\n"
+        "mov x22, x5\n"
+        "mov w23, w6\n"
+        "blr x16\n"
+        "ldr x30, [sp, #0x10]\n"
+        "ldp x22, x23, [sp], #0x20\n"
         "ret\n");
 
 static void put(void *base,size_t offset,uint32_t word) {
@@ -150,6 +166,18 @@ static void verify_native_save_queue(Module *image) {
         /* The unknown existing value is deliberately absent, so lookup depends on the new value. */
         int order=0;
         assert(compare(data,&order,queue[0],queue[2],(int)queue[1])==1&&order==(bow?-1:1));
+        if(bow){
+            /* The attached bow has a stock AttackUpPlus ordinal and a custom shot count.
+               The held-equipment writeback must queue the original packed type again. */
+            uint8_t held[0x660]={0};
+            held[0x654]=GE_BOW_MAX_SHOTS<<4;
+            put(held,0x4f8,2);
+            put(data,0x2e0,0);
+            store_held_bow(image->base+call_target(image,0x282ac0),data,native_types[2],handle,key,held,GE_BOW);
+            assert((pickup_word(data,0x2e0)&0xfffff)==1&&queue[0]==type&&queue[1]==1&&queue[2]==member);
+            order=0;
+            assert(compare(data,&order,queue[0],queue[2],(int)queue[1])==1&&order==-1);
+        }
         free(values);
     }
 }
@@ -165,7 +193,7 @@ int main(int argc,char **argv) {
 
     pthread_jit_write_protect_np(0);
     static const size_t callSites[]={0x20c3b20,0x1b2cea0,0x20a607c,0x20af794,0x20b1924,
-                                     0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac};
+                                     0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac,0x282ac0};
     for(unsigned i=0;i<sizeof callSites/sizeof *callSites;i++)load(input,&image,callSites[i],4);
     load(input,&image,0xd4b8c4,0x20);
     load(input,&image,0xd4bba0,0xac);
@@ -244,6 +272,11 @@ int main(int argc,char **argv) {
     assert(!inventory_bow_live_shots(bow)&&inventory_bow_effective_shots(bow)==1&&bow[0x654]==6&&spread(bow)==1.0f);
     inventory_bow_writeback(NULL,0x12345678,NULL,0,bow);
     assert(effect_type==0x12345678);
+    void *heldWriteback=image.base+call_target(&image,0x282ac0);
+    store_held_bow(heldWriteback,NULL,native_types[0],NULL,0,bow,GE_BOW);
+    assert(effect_type==native_types[0]); /* A bow reset writes the native enum again. */
+    store_held_bow(heldWriteback,NULL,native_types[3],NULL,0,NULL,GE_SHIELD);
+    assert(effect_type==native_types[3]); /* Other gear keeps its existing writeback. */
     assert(!munmap(image.base,image.size));
     puts("pass: bow count transport, native effects, writeback, copy, and reset");
     return 0;

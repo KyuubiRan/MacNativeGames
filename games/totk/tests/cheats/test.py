@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory(prefix='totk-cheats-') as work:
         ('critical', [str(source/'critical_fixtures.S')]),
         ('master_sword', []),
         ('bow_shots', []),
+        ('editor_pause', []),
         ('shrine', [str(source/'shrine_fixtures.S')]),
         ('one_hit', [str(source/'one_hit_fixtures.S')]),
         ('noclip', []),

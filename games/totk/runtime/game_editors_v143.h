@@ -1,4 +1,4 @@
-/* The editors share the observed PlayerComponent simulation call with pickup assist.
+/* Use PlayerComponent in the world and the native pouch update while it suspends the player.
    AppKit communicates in copied snapshots and commands; its thread never calls the game. */
 #pragma once
 #include "game_editors.h"
@@ -16,11 +16,12 @@ static GameEditorSnapshot editors_snapshot, editors_next;
 static GameEditorCommand editors_request,editors_verification;
 static uint64_t editors_serial, editors_queued, editors_running, editors_session, editors_latest;
 static uint64_t editors_verify_id, editors_verify_until;
-static uintptr_t editors_actor, editors_player, editors_save;
+static uintptr_t editors_actor, editors_player, editors_save, editors_pouch;
 static uintptr_t *editors_pouch_root, *editors_save_root;
 static uint32_t editors_world_frame;
 static uint32_t editors_bank;
 static void (*editors_native_life_init)(void *);
+static void (*editors_native_pouch_update)(void *);
 
 static uint32_t editors_spawn_parameter(const void *params,size_t tableOffset,uint32_t key) {
     const uint32_t *buckets=(const uint32_t *)pickup_ptr(params,tableOffset);
@@ -127,10 +128,12 @@ void runtime_editors_save_opened(void) {
     editors_snapshot.count=0;
     memset(&editors_snapshot.player,0,sizeof editors_snapshot.player);
     editors_latest=0;
-    if(editors_queued){
-        editors_snapshot.resultID=editors_queued;
+    uint64_t invalidated=editors_queued?editors_queued:editors_verify_id;
+    if(invalidated){
+        editors_snapshot.resultID=invalidated;
         editors_snapshot.result=GE_STALE;
         editors_queued=0;
+        if(editors_verify_id)editors_running=editors_verify_id=0;
     }
     pthread_mutex_unlock(&editors_lock);
 }
@@ -138,11 +141,10 @@ void runtime_editors_save_opened(void) {
 void runtime_editors_snapshot(GameEditorSnapshot *out) {
     pthread_mutex_lock(&editors_lock);
     int fresh=editors_fresh(runtime_now_ns());
-    if(!fresh&&(editors_queued||editors_verify_id)){
-        editors_snapshot.resultID=editors_queued?editors_queued:editors_verify_id;
-        editors_snapshot.result=editors_queued?GE_STALE:GE_FAILED;
+    if(!fresh&&editors_queued){
+        editors_snapshot.resultID=editors_queued;
+        editors_snapshot.result=GE_STALE;
         editors_queued=0;
-        if(editors_verify_id)editors_running=editors_verify_id=0;
     }
     size_t bytes=offsetof(GameEditorSnapshot,items)+editors_snapshot.count*sizeof out->items[0];
     memcpy(out,&editors_snapshot,bytes);
@@ -174,12 +176,11 @@ GameEditorStatus runtime_editors_submit(const GameEditorCommand *command,uint64_
     return result;
 }
 
-static GameEditorBlock editors_block(uintptr_t actor) {
+static GameEditorBlock editors_block(const void *pouch,int paused,int in_pouch) {
     if(runtime_fs_save_busy())return GE_EDIT_SAVING;
-    if(pickup_word((void *)actor,0x5ac)&0x40)return GE_EDIT_PAUSED;
-    uintptr_t pouch=*editors_pouch_root;
     if(!pouch)return GE_EDIT_LOADING;
-    if(pickup_word((void *)pouch,0x1ad8)||pickup_word((void *)pouch,0x1ce8))return GE_EDIT_HOLDING;
+    if(paused&&!in_pouch)return GE_EDIT_PAUSED;
+    if(pickup_word(pouch,0x1ad8)||pickup_word(pouch,0x1ce8))return GE_EDIT_HOLDING;
     return GE_EDIT_OPEN;
 }
 
@@ -211,21 +212,34 @@ static int editors_confirm_player(const GameEditorCommand *cmd,const GameEditorP
     }
 }
 
-static void game_editors_tick(void *player) {
+static void game_editors_update(void *player,int in_pouch) {
     if(!runtime_editors_available())return;
     if(atomic_flag_test_and_set_explicit(&editors_in_tick,memory_order_acquire))return;
     int inventory_pending=inventory_editor_in_flight();
-    if(!inventory_pending&&!atomic_load_explicit(&editors_visible,memory_order_acquire))goto finish;
+    int visible=atomic_load_explicit(&editors_visible,memory_order_acquire);
+    if(!inventory_pending&&(!visible||(in_pouch&&visible!=GE_EDITOR_ITEMS)))goto finish;
+    uintptr_t pouch=*editors_pouch_root;
+    uint32_t bank=pouch?pickup_word((void *)pouch,0x188):UINT32_MAX;
+    if(in_pouch){
+        /* Native equip/unequip uses the registered player's EquipmentHolder here. Resolve the
+           current player from it so an editor opened for the first time in the menu can start. */
+        if(bank>=2||pickup_word((void *)pouch,0x478)==UINT32_MAX)goto finish;
+        const void *holder=(const void *)pickup_ptr((void *)pouch,0x480);
+        const void *owner=holder?(const void *)pickup_ptr(holder,0x18):NULL;
+        if(!owner||inventory_gear_holder(owner)!=holder)goto finish;
+        player=(void *)pickup_ptr((void *)pickup_ptr(owner,0x228),0x3a8);
+        if(!player||pickup_ptr(player,0x18)!=(uintptr_t)owner)goto finish;
+    }
     uintptr_t actor=pickup_ptr(player,0x18);
     uintptr_t components=actor?pickup_ptr((void *)actor,0x228):0;
     if(!components||pickup_ptr((void *)components,0x3a8)!=(uintptr_t)player)goto finish;
+    int paused=(pickup_word((void *)actor,0x5ac)&0x40)!=0;
+    if(in_pouch&&!paused)goto finish;
+    if(!in_pouch&&paused&&(visible==GE_EDITOR_ITEMS||inventory_pending))goto finish;
     uintptr_t save=*editors_save_root;
-    uintptr_t pouch=*editors_pouch_root;
-    uint32_t bank=pouch?pickup_word((void *)pouch,0x188):UINT32_MAX;
     uint32_t frame=pickup_word((void *)actor,0x5b4);
     uint64_t now=runtime_now_ns();
-    /* The actor's suspension flag and the pouch's pending hold lists are independent of the active interaction prompt. */
-    GameEditorBlock blocked=save?editors_block(actor):GE_EDIT_LOADING;
+    GameEditorBlock blocked=save?editors_block((void *)pouch,paused,in_pouch):GE_EDIT_LOADING;
     uint64_t save_epoch=atomic_load_explicit(&editors_save_epoch,memory_order_relaxed);
     if(inventory_pending){
         inventory_editor_service(player,blocked==GE_EDIT_OPEN,save_epoch);
@@ -238,16 +252,16 @@ static void game_editors_tick(void *player) {
 
     pthread_mutex_lock(&editors_lock);
     int editor=atomic_load_explicit(&editors_visible,memory_order_relaxed);
-    if(!editor){pthread_mutex_unlock(&editors_lock);goto finish;}
-    if(actor!=editors_actor||(uintptr_t)player!=editors_player||save!=editors_save||bank!=editors_bank||
-        frame<editors_world_frame||
-        (editors_latest&&!editors_fresh(now))){
+    if(!editor||(in_pouch&&editor!=GE_EDITOR_ITEMS)){pthread_mutex_unlock(&editors_lock);goto finish;}
+    if(actor!=editors_actor||(uintptr_t)player!=editors_player||save!=editors_save||pouch!=editors_pouch||
+       bank!=editors_bank||frame<editors_world_frame){
         ++editors_snapshot.generation;
         ++editors_snapshot.revision;
         editors_snapshot.ready=0;
         editors_actor=actor;
         editors_player=(uintptr_t)player;
         editors_save=save;
+        editors_pouch=pouch;
         editors_bank=bank;
     }
     editors_world_frame=frame;
@@ -294,6 +308,10 @@ static void game_editors_tick(void *player) {
             if(result==GE_PENDING&&now>=verify_until)result=GE_FAILED;
         }else verify_until=now+(command.kind==GE_PLAYER_APPLY?2000000000ULL:7000000000ULL);
     }
+    if(in_pouch&&id&&result==GE_OK){
+        /* The stock pouch screen consumes this flag when refreshing its contents. */
+        ((uint8_t *)pouch)[0x1fcbd]=1;
+    }
 
     pthread_mutex_lock(&editors_lock);
     if(session==editors_session&&generation==editors_snapshot.generation){
@@ -325,19 +343,45 @@ finish:
     atomic_flag_clear_explicit(&editors_in_tick,memory_order_release);
 }
 
+static void game_editors_tick(void *player) {
+    game_editors_update(player,0);
+}
+
+static void game_editors_pouch_update(void *screen) {
+    editors_native_pouch_update(screen);
+    game_editors_update(NULL,1);
+}
+
+static int game_editors_pouch_install(Module *m) {
+    /* The pouch screen's per-frame virtual method, with its relocation already applied. */
+    const uint64_t pouchUpdatePointerSlot=0x372f400;
+    const uint64_t update=0x216fd7c;
+    if(pouchUpdatePointerSlot+8>m->size||update+4>m->text_end||
+       pickup_ptr(m->base,pouchUpdatePointerSlot)!=(uintptr_t)(m->base+update)||
+       pickup_word(m->base,update)!=0xd10283ff)return 0;
+    uint64_t stub=cheat_reserve_stub(m,32);
+    if(stub==UINT64_MAX)return 0;
+    editors_native_pouch_update=(void *)(m->base+update);
+    cheat_write_veneer(m,stub,(void *)game_editors_pouch_update,NULL,0);
+    uintptr_t replacement=(uintptr_t)(m->base+stub);
+    memcpy(m->base+pouchUpdatePointerSlot,&replacement,sizeof replacement);
+    return 1;
+}
+
 static void game_editors_install(Module *m) {
     if(!runtime_pickup_available()||0x3a81680>m->size)return;
     editors_pouch_root=(uintptr_t *)(m->base+0x3a81678);
     editors_save_root=(uintptr_t *)pickup_ptr(m->base,0x395dff0);
     if(!editors_save_root)return;
-    int support=0;
+    int support=0,pouch_menu=0;
     if(player_editor_install(m))support|=GE_READY_PLAYER;
     if(inventory_editor_install(m)&&editors_equipment_life_install(m)){
         support|=GE_READY_ITEMS;
         inventory_bow_install(m);
+        pouch_menu=game_editors_pouch_install(m);
     }
     atomic_store_explicit(&editors_support,support,memory_order_release);
-    fprintf(stderr,"[editors] 1.4.3 player=%d inventory=%d bow_shots=%d\n",
-            !!(support&GE_READY_PLAYER),!!(support&GE_READY_ITEMS),inventory_bow_supported);
+    fprintf(stderr,"[editors] 1.4.3 player=%d inventory=%d bow_shots=%d pouch_menu=%d\n",
+            !!(support&GE_READY_PLAYER),!!(support&GE_READY_ITEMS),inventory_bow_supported,pouch_menu);
 }
 #endif

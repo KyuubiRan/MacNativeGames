@@ -95,6 +95,12 @@ static void inventory_bow_writeback(void *data,uint32_t type,const void *effect,
     inventory_bow_native_enum(data,type,effect,field);
 }
 
+static void inventory_bow_held_writeback(void *data,uint32_t type,const void *effect,uint32_t field,
+                                         const void *equipment,int category) {
+    if(category==GE_BOW)inventory_bow_writeback(data,type,effect,field,equipment);
+    else inventory_bow_native_enum(data,type,effect,field);
+}
+
 static void inventory_bow_copy_effect(void *data,uint32_t type,const void *effect,uint32_t field,int category) {
     if(category==GE_BOW&&inventory_bow_copy_type)type=inventory_bow_copy_type;
     inventory_bow_native_enum(data,type,effect,field);
@@ -102,11 +108,11 @@ static void inventory_bow_copy_effect(void *data,uint32_t type,const void *effec
 
 static int inventory_bow_install(Module *m) {
     static const uint64_t bowSites[]={0x20c3b20,0xd4b8c4,0x1b2cea0,
-        0x20a607c,0x20af794,0x20b1924,0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac};
+        0x20a607c,0x20af794,0x20b1924,0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac,0x282ac0};
     static const uint32_t expected[]={0xa9be7bfd,0xb944fa88,0x97ff6c15,
-        0x97df241b,0x97defe55,0x97def5f1,0x94006c80,0x9400606b,0x978343b4,0x97835673,0x94000055};
+        0x97df241b,0x97defe55,0x97def5f1,0x94006c80,0x9400606b,0x978343b4,0x97835673,0x94000055,0x97fbb5d4};
     enum { INDEX, APPLY, SITE_COUNT=sizeof bowSites/sizeof *bowSites,
-           VENEER_COUNT=8, VENEER_SIZE=32, APPLY_SIZE=112, SPREAD_SIZE=48 };
+           VENEER_COUNT=9, VENEER_SIZE=32, APPLY_SIZE=112, SPREAD_SIZE=48 };
     _Static_assert(sizeof expected/sizeof *expected==SITE_COUNT,"bow guards");
     for(unsigned i=0;i<SITE_COUNT;i++){
         if(bowSites[i]+4>m->text_end||pickup_word(m->base,bowSites[i])!=expected[i])return 0;
@@ -159,10 +165,14 @@ static int inventory_bow_install(Module *m) {
     cheat_write_veneer(m,cache+2*VENEER_SIZE,(void *)inventory_bow_copy_effect,&category,1);
     const uint32_t schemaHash=0xb85dc3a4; /* ldur w4,[x29,#-0x24]: the parser's current Hash */
     cheat_write_veneer(m,cache+3*VENEER_SIZE,(void *)inventory_bow_read_enum_array,&schemaHash,1);
+    /* EquipmentHolder also writes its active equipment back after equip and during normal sync.
+       Preserve the shot count at that write, separately from pickup's actor-to-pouch path. */
+    const uint32_t heldBow[]={0xaa1603e4,0x2a1703e5}; /* x4=x22 component, w5=w23 Pouch category */
+    cheat_write_veneer(m,cache+4*VENEER_SIZE,(void *)inventory_bow_held_writeback,heldBow,2);
 
     const uint64_t targets[]={veneers,apply,spread,
         veneers+VENEER_SIZE,veneers+2*VENEER_SIZE,veneers+3*VENEER_SIZE,cache,cache,
-        cache+VENEER_SIZE,cache+2*VENEER_SIZE,cache+3*VENEER_SIZE};
+        cache+VENEER_SIZE,cache+2*VENEER_SIZE,cache+3*VENEER_SIZE,cache+4*VENEER_SIZE};
     _Static_assert(sizeof targets/sizeof *targets==SITE_COUNT,"bow stubs");
     for(unsigned i=0;i<SITE_COUNT;i++){
         uint32_t jump=branch(bowSites[i],targets[i]);
