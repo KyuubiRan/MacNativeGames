@@ -4,6 +4,7 @@
 
 enum { EDITOR_PLAYER, EDITOR_CATEGORIES, EDITOR_OWNED, EDITOR_ADD, EDITOR_ITEM, EDITOR_ATTACH };
 enum { GE_EDITOR_ROW_HEIGHT=34, GE_EDITOR_GAP=6 };
+enum { GE_EDITOR_BOW_SHOTS_FIELD=4 };
 
 static NSButton *settings_editor_button(NSString *title,id target,SEL action,NSRect frame) {
     NSButton *button=[NSButton buttonWithTitle:title target:target action:action];
@@ -115,7 +116,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
 @property(strong) NSDictionary<NSNumber *,NSString *> *savedItemFields;
 @property(strong) NSArray *results;
 @property(strong) NSTextField *status;
-@property(strong) NSPopUpButton *buffType,*modifier,*bowShots,*stars;
+@property(strong) NSPopUpButton *buffType,*modifier,*stars;
 @property(strong) NSSearchField *search;
 @property(strong) NSTableView *table;
 @property(strong) NSTimer *poll;
@@ -654,7 +655,7 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
 -(void)buildItem {
     TOTKFlippedView *body=[self scrollBody:38];
     self.itemFields=[NSMutableDictionary dictionary];
-    self.stars=nil;self.modifier=nil;self.bowShots=nil;
+    self.stars=nil;self.modifier=nil;
     CGFloat y=0;
     if(_pendingDelete){
         [self note:[NSString stringWithFormat:settings_text("删除「%@」？","Delete “%@”?"),[self titleForActor:editor_actor(_original.actor)]]];
@@ -688,18 +689,14 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
             [self itemField:1 title:settings_text("当前耐久","Durability") value:_draft.durability body:body y:y];y+=40;
         }
         if(_original.fields&GE_BOW_SHOTS){
-            self.bowShots=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-            NSString *baseTitle=[NSString stringWithFormat:settings_text("原版（×%d）","Original (×%d)"),_draft.bowBaseShots];
-            [self.bowShots addItemWithTitle:baseTitle];
-            for(int shots=1;shots<=GE_BOW_MAX_SHOTS;shots++){
-                [self.bowShots addItemWithTitle:[NSString stringWithFormat:@"×%d",shots]];
-                self.bowShots.lastItem.tag=shots;
-            }
-            [self.bowShots selectItemWithTag:_draft.bowShots];
-            self.bowShots.target=self;
-            self.bowShots.action=@selector(changeBowShots:);
-            self.bowShots.toolTip=settings_text("5连发附魔生效时发射5箭","Five-Shot Burst takes precedence when equipped");
-            [self band:settings_text("连发","Shot Count") body:body y:y control:self.bowShots];y+=40;
+            NSInteger tag=GE_EDITOR_BOW_SHOTS_FIELD;
+            [self itemField:tag title:settings_text("连发","Shot Count") value:_draft.bowShots body:body y:y];y+=40;
+            NSTextField *field=self.itemFields[@(tag)];
+            if(!_draft.bowShots&&!self.savedItemFields[@(tag)])field.stringValue=@"";
+            field.placeholderString=[NSString stringWithFormat:settings_text("原版（×%d）","Original (×%d)"),_draft.bowBaseShots];
+            field.toolTip=[NSString stringWithFormat:settings_text("填写 1–%d，填 0 恢复原版发数。5连发附魔优先。",
+                "Enter 1–%d, or 0 to restore the original count. Five-Shot Burst takes precedence."),GE_BOW_MAX_SHOTS];
+            field.accessibilityHelp=field.toolTip;
         }
         if(_original.fields&GE_MODIFIER){
             self.modifier=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
@@ -766,9 +763,6 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     }
     [self.modifier selectItemWithTag:_draft.modifier];
 }
--(void)changeBowShots:(NSPopUpButton *)sender {
-    _draft.bowShots=(int32_t)sender.selectedItem.tag;
-}
 -(void)changeModifier:(NSPopUpButton *)sender {
     NSMenuItem *item=sender.selectedItem;
     NSInteger selected=item.tag;
@@ -800,7 +794,18 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
     GameEditorItem *r=&cmd.replacement;
     int32_t number;
     for(NSNumber *key in self.itemFields){
-        if(!editor_int(self.itemFields[key],&number)||number<0){[self note:editor_result_text(GE_INVALID)];return;}
+        NSTextField *field=self.itemFields[key];
+        if(key.intValue==GE_EDITOR_BOW_SHOTS_FIELD){
+            number=0;
+            if((field.stringValue.length&&!editor_int(field,&number))||(unsigned)number>GE_BOW_MAX_SHOTS){
+                [self note:[NSString stringWithFormat:settings_text("请输入 0–%d 的连发数，0 恢复原版。",
+                    "Enter a shot count from 0 to %d. Use 0 for the original count."),GE_BOW_MAX_SHOTS]];
+                return;
+            }
+            r->bowShots=number;if(number!=_original.bowShots)cmd.changed|=GE_BOW_SHOTS;
+            continue;
+        }
+        if(!editor_int(field,&number)||number<0){[self note:editor_result_text(GE_INVALID)];return;}
         switch(key.intValue){
             case 0:r->quantity=number;if(number!=_original.quantity)cmd.changed|=GE_QUANTITY;break;
             case 1:r->durability=number;if(number!=_original.durability)cmd.changed|=GE_DURABILITY;break;
@@ -812,10 +817,6 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         r->modifier=(int32_t)self.modifier.selectedItem.tag;
         if(!r->modifier)r->modifierValue=0;
         if(r->modifier!=_original.modifier||r->modifierValue!=_original.modifierValue)cmd.changed|=GE_MODIFIER;
-    }
-    if(self.bowShots){
-        r->bowShots=(int32_t)self.bowShots.selectedItem.tag;
-        if(r->bowShots!=_original.bowShots)cmd.changed|=GE_BOW_SHOTS;
     }
     if(self.stars){
         r->armorStars=(int32_t)self.stars.selectedItem.tag;
@@ -984,9 +985,10 @@ static BOOL editor_set_actor(char target[GE_NAME],NSString *actor) {
         [(NSButton *)target performClick:nil];
     }else if(select&&[target isKindOfClass:NSTextField.class]){
         NSTextField *field=(NSTextField *)target;
+        BOOL bowShots=self.page==EDITOR_ITEM&&field==self.itemFields[@(GE_EDITOR_BOW_SHOTS_FIELD)];
         __weak TOTKEditorView *weak=self;
         settings_editor_keyboard(field==self.search?self.search.placeholderString:field.accessibilityLabel,
-            field.stringValue,NO,^(NSString *value){
+            field.stringValue,bowShots,^(NSString *value){
                 TOTKEditorView *view=weak;
                 if(!view||!value||!field.superview)return;
                 field.stringValue=value;

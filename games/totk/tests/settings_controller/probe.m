@@ -467,11 +467,13 @@ int main(int argc,char **argv){@autoreleasepool{
  [[editor.focusOrder objectAtIndex:2] performClick:nil];
  [editor refresh];CHECK(editor.page==EDITOR_OWNED&&editor.category==GE_BOW&&editor.results.count==1);
  [editor chooseRow:0];CHECK(editor.page==EDITOR_ITEM);
- NSPopUpButton *shots=editor.bowShots;
- CHECK(shots&&shots.numberOfItems==4&&[shots.selectedItem.title isEqualToString:@"原版（×1）"]);
+ NSTextField *shots=editor.itemFields[@(GE_EDITOR_BOW_SHOTS_FIELD)];
+ CHECK(shots&&shots.editable&&shots.stringValue.length==0&&[shots.placeholderString isEqualToString:@"原版（×1）"]);
  editor.focus=[editor.focusOrder indexOfObject:shots];
- [editor controllerSelect:NO direction:-1];
- CHECK(shots.selectedItem.tag==3&&editor.modifier.selectedItem.tag==1);
+ [editor controllerSelect:YES direction:1];
+ CHECK(textEntryOpen&&openBar.digitsOnly);
+ openBar.done(@"7");
+ CHECK(!textEntryOpen&&shots.intValue==7&&editor.modifier.selectedItem.tag==1);
  NSPopUpButton *modifier=editor.modifier;
  NSTextField *modifierValue=editor.itemFields[@2];
  CHECK(modifierValue.intValue==28&&[modifier indexOfItemWithTag:8]<0);
@@ -488,9 +490,14 @@ int main(int argc,char **argv){@autoreleasepool{
  modifierValue.stringValue=@"123";
  [modifier sendAction:modifier.action to:modifier.target];
  CHECK(modifierValue.intValue==123);
+ uint64_t priorSerial=editorSerial;
+ shots.stringValue=[NSString stringWithFormat:@"%d",GE_BOW_MAX_SHOTS+1];
+ [editor.saveItemButton performClick:nil];
+ CHECK((editorSerial==priorSerial&&[editor.message containsString:[NSString stringWithFormat:@"0–%d",GE_BOW_MAX_SHOTS]]));
+ shots.stringValue=@"7";
  [editor.saveItemButton performClick:nil];
  CHECK(editorSent.kind==GE_ITEM_EDIT&&editorSent.changed==(GE_MODIFIER|GE_BOW_SHOTS)&&
-       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123&&editorSent.replacement.bowShots==3);
+       editorSent.replacement.modifier==1&&editorSent.replacement.modifierValue==123&&editorSent.replacement.bowShots==7);
  [editor refresh];CHECK(editor.page==EDITOR_OWNED);
  [editor back];CHECK(editor.page==EDITOR_CATEGORIES);
  [(NSButton *)editor.focusOrder.lastObject performClick:nil];

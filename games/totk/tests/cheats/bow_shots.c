@@ -3,6 +3,7 @@
 #include <libkern/OSCacheControl.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include "runtime.h"
@@ -28,6 +29,7 @@ static unsigned pickup_word(const void *base,size_t offset) {
 #include "inventory_bow_v143.h"
 
 extern void apply_bow(void *patch,void *bow);
+extern void read_bow_schema(void *patch,void *row,const void *record,void *heap,const void *resolver,uint32_t field);
 __asm__(".text\n"
         ".p2align 2\n"
         "_apply_bow:\n"
@@ -36,10 +38,32 @@ __asm__(".text\n"
         "fmov s0, #2.0\n"
         "blr x0\n"
         "ldp x20, x30, [sp], #16\n"
+        "ret\n"
+        "_read_bow_schema:\n"
+        "sub sp, sp, #0x40\n"
+        "stp x29, x30, [sp, #0x30]\n"
+        "add x29, sp, #0x30\n"
+        "stur w5, [x29, #-0x24]\n"
+        "mov x16, x0\n"
+        "mov x0, x1\n"
+        "mov x1, x2\n"
+        "mov x2, x3\n"
+        "mov x3, x4\n"
+        "blr x16\n"
+        "ldp x29, x30, [sp, #0x30]\n"
+        "add sp, sp, #0x40\n"
         "ret\n");
 
 static void put(void *base,size_t offset,uint32_t word) {
     memcpy((uint8_t *)base+offset,&word,sizeof word);
+}
+
+static void put_pointer(void *base,size_t offset,const void *pointer) {
+    memcpy((uint8_t *)base+offset,&pointer,sizeof pointer);
+}
+
+static uint64_t call_target(const Module *m,uint64_t address) {
+    return address+((int32_t)(pickup_word(m->base,address)<<6)>>4);
 }
 
 static void load(FILE *input,const Module *m,size_t offset,size_t size) {
@@ -58,6 +82,78 @@ static void capture_enum(void *data,uint32_t value,const void *effect,uint32_t f
     effect_type=value;
 }
 
+static const uint32_t native_types[]={0xb6eede09,0xa9384c6c,0xdad10617,0xd5cad39b,0xb2c943ee,0xd0efac53,
+    0x9659c804,0x7d505bc4,0x54535b3c,0x934069cd,0x37eae30f,0x0b3c94e5};
+
+static void parse_native_types(void *row,const void *record,void *heap,const void *resolver) {
+    assert(record==native_types&&heap==NULL&&resolver==NULL);
+    void *values=malloc(sizeof native_types);
+    assert(values);
+    memcpy(values,native_types,sizeof native_types);
+    put(row,0x38,sizeof native_types/sizeof *native_types);
+    put_pointer(row,0x40,values);
+}
+
+static void *alloc_native_types(void *heap,size_t size,int alignment,int flags) {
+    assert(!heap&&alignment==8&&!flags);
+    return malloc(size);
+}
+
+static void free_native_types(void *values,void *heap) {
+    assert(!heap);
+    free(values);
+}
+
+static void verify_native_save_queue(Module *image) {
+    const uint32_t key=0x746585e5, member=0xd59aeed5;
+    const uint32_t members[]={key,member}, arrays[]={member,1};
+    uint8_t data[0x2e8]={0}, entries[0xa0]={0}, schema[0x18]={0}, handle[0x10]={0}, vtable[0x28]={0};
+    uint32_t queue[6]={0}, saved[]={native_types[0],0x12345678};
+    put_pointer(schema,8,members);
+    put(schema,0x14,1);
+    put_pointer(handle,0,schema);
+    put(handle,8,1);
+    handle[0xc]=1;
+    put_pointer(entries,0x50,vtable);
+    put(entries,0x60,1);
+    put(entries,0x70,2);
+    put_pointer(entries,0x78,saved);
+    put_pointer(vtable,0x20,image->base+0x170d68);
+    put(data,0x2b0,2);
+    put_pointer(data,0x2b8,entries);
+    put_pointer(data,0x2c0,arrays);
+    put(data,0x2cc,1);
+    put(data,0x2d0,2);
+    put_pointer(data,0x2d8,queue);
+    /* The actual setter queues the raw value. The game then consults the field's allowed values. */
+    uint32_t type=inventory_bow_pack(2,GE_BOW_MAX_SHOTS);
+    inventory_bow_native_enum(data,type,handle,key);
+    assert((pickup_word(data,0x2e0)&0xfffff)==1);
+    assert(queue[0]==type&&queue[1]==1&&queue[2]==member&&queue[3]==0);
+
+    inventory_bow_native_read_array=parse_native_types;
+    inventory_bow_game_alloc=alloc_native_types;
+    inventory_bow_game_free=free_native_types;
+    uint8_t parsed[0x48]={0};
+    void *veneer=image->base+call_target(image,0x78feac);
+    for(int bow=0;bow<=1;bow++){
+        read_bow_schema(veneer,parsed,native_types,NULL,NULL,bow?member:0x12345678);
+        uint32_t count=pickup_word(parsed,0x38),*values;
+        memcpy(&values,parsed+0x40,sizeof values);
+        assert(!memcmp(values,native_types,sizeof native_types));
+        assert(count==sizeof native_types/sizeof *native_types+(bow?7*GE_BOW_MAX_SHOTS:0));
+        assert(atomic_load(&inventory_bow_schema_ready)==bow);
+        /* The original EnumArray parser publishes these two temporary fields at +0x40 and +0x48. */
+        put(entries,0x90,count);
+        put_pointer(entries,0x98,values);
+        int (*compare)(void *,int *,uint32_t,uint32_t,int)=(void *)(image->base+0x2aa6b58);
+        /* The unknown existing value is deliberately absent, so lookup depends on the new value. */
+        int order=0;
+        assert(compare(data,&order,queue[0],queue[2],(int)queue[1])==1&&order==(bow?-1:1));
+        free(values);
+    }
+}
+
 int main(int argc,char **argv) {
     assert(argc==2);
     FILE *input=fopen(argv[1],"rb");
@@ -69,12 +165,15 @@ int main(int argc,char **argv) {
 
     pthread_jit_write_protect_np(0);
     static const size_t callSites[]={0x20c3b20,0x1b2cea0,0x20a607c,0x20af794,0x20b1924,
-                                     0x20a8920,0x20ab974,0x209f340,0x209a844};
+                                     0x20a8920,0x20ab974,0x209f340,0x209a844,0x78feac};
     for(unsigned i=0;i<sizeof callSites/sizeof *callSites;i++)load(input,&image,callSites[i],4);
     load(input,&image,0xd4b8c4,0x20);
     load(input,&image,0xd4bba0,0xac);
     load(input,&image,0x2d022fc,4);
     load(input,&image,0x2d0154c,4);
+    load(input,&image,0x170210,0x1e8);
+    load(input,&image,0x170ac4,0x2ac);
+    load(input,&image,0x2aa6b58,0x188);
     fclose(input);
 
     assert(!cheat_hook_call(&image,0xd4b8c4,0xb944fa88,NULL,NULL,0));
@@ -94,14 +193,15 @@ int main(int argc,char **argv) {
     sys_icache_invalidate(image.base,image.size);
     pthread_jit_write_protect_np(1);
 
-    uint32_t jump=pickup_word(image.base,0x1b2cea0);
-    int64_t displacement=(int32_t)(jump<<6)>>4;
-    float (*spread)(const void *)=(void *)(image.base+(0x1b2cea0+displacement));
+    float (*spread)(const void *)=(void *)(image.base+call_target(&image,0x1b2cea0));
     int (*index)(uint32_t)=(void *)(image.base+0x20c3b20);
+    verify_native_save_queue(&image);
     inventory_bow_native_parameter=capture_parameter;
     inventory_bow_native_enum=capture_enum;
     assert(index(0x12345678)==7&&index(bow_legacy_three_way)==0);
     assert(inventory_bow_stored_shots(bow_legacy_three_way)==3);
+    assert(inventory_bow_stored_shots(0x4d4e4232)==3&&index(0x4d4e4232)==2);
+    assert(!inventory_bow_stored_shots(inventory_bow_pack(0,GE_BOW_MAX_SHOTS+1)));
     int32_t normal=7;
     inventory_bow_spawn_parameter(NULL,NULL,&normal,0x12345678);
     assert(effect_parameter==7);
@@ -123,6 +223,7 @@ int main(int argc,char **argv) {
             assert(pickup_word(bow,0x4f8)==(unsigned)modifier&&pickup_word(bow,0x4fc)==10007);
             assert(pickup_word(bow,0x650)==(unsigned)effective&&inventory_bow_live_shots(bow)==(unsigned)shots);
             assert((bow[0x654]&7)==(0x06|(effective>1)));
+            assert(inventory_bow_effective_shots(bow)==(unsigned)effective);
             assert(pickup_word(bow,0x644)==(modifier==1||modifier==2?10037:30));
             assert(spread(bow)==(modifier==GE_BOW_FIVE_WAY?1.0f:3.0f));
             inventory_bow_writeback(NULL,0,NULL,0,bow);
@@ -137,10 +238,10 @@ int main(int argc,char **argv) {
     }
 
     put(bow,0x4f8,0);
-    put(bow,0x650,1); /* the value already loaded from the unmodified actor parameters */
-    bow[0x654]=0x36;
+    put(bow,0x650,0); /* the native single-shot branch does not require a positive count */
+    bow[0x654]=0x96;
     apply_bow(image.base+0xd4b8c4,bow);
-    assert(!inventory_bow_live_shots(bow)&&pickup_word(bow,0x650)==1&&bow[0x654]==6&&spread(bow)==1.0f);
+    assert(!inventory_bow_live_shots(bow)&&inventory_bow_effective_shots(bow)==1&&bow[0x654]==6&&spread(bow)==1.0f);
     inventory_bow_writeback(NULL,0x12345678,NULL,0,bow);
     assert(effect_type==0x12345678);
     assert(!munmap(image.base,image.size));

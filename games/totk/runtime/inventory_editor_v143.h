@@ -290,7 +290,7 @@ static int inventory_slot(const InventoryContext *ctx,const void *list,int categ
             }
             if(!row->modifier)row->modifierValue=0;
             if((unsigned)row->modifier<sizeof inventory_modifier_names/sizeof inventory_modifier_names[0])row->fields|=GE_MODIFIER;
-            if(category==GE_BOW&&info&&inventory_bow_supported&&
+            if(category==GE_BOW&&info&&atomic_load_explicit(&inventory_bow_schema_ready,memory_order_acquire)&&
                (unsigned)row->modifier<16&&(BOW_MODIFIERS&(1u<<row->modifier))){
                 row->fields|=GE_BOW_SHOTS;
                 row->bowBaseShots=inventory_positive_field(info,0x104);
@@ -632,7 +632,7 @@ static int inventory_held_matches(const void *actor,const GameEditorItem *wanted
         if(changed&GE_BOW_SHOTS){
             uint32_t count=wanted->modifier==GE_BOW_FIVE_WAY?5u:(uint32_t)(wanted->bowShots?wanted->bowShots:wanted->bowBaseShots);
             if(inventory_bow_live_shots(gear)!=(unsigned)wanted->bowShots||
-               (count&&pickup_word(gear,0x650)!=count))return 0;
+               (count&&inventory_bow_effective_shots(gear)!=count))return 0;
         }
     }
     return 1;
