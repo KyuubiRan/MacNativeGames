@@ -7,6 +7,8 @@ Tested with your own copies of Tears of the Kingdom and Breath of the Wild on Ma
 
 # English
 
+This fork's optional TOTK 1.4.3 Mac cheats, editors and entity ESP are documented in [TOTK cheats](docs/totk-cheats.md#english-overview).
+
 ## Legal
 
 **You must own the game.** Use this project only with games that you bought, and with keys and system files dumped from your own Nintendo Switch. This is an independent, non-commercial project. It is not affiliated with, endorsed by, or sponsored by Nintendo. The Legend of Zelda and Nintendo Switch are trademarks of Nintendo.
@@ -163,6 +165,8 @@ MIT (see [LICENSE](LICENSE)). Third-party code keeps its own license: [THIRD_PAR
 <a id="chinese"></a>
 
 # 中文说明
+
+本 fork 的可选 TOTK 1.4.3 Mac 金手指、编辑器和实体 ESP 见[功能与维护说明](docs/totk-cheats.md)。
 
 ## 法律声明
 
