@@ -10,14 +10,14 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static int wanted[CHEAT_COUNT],available[CHEAT_COUNT];
 int runtime_cheat_enabled(int i){return available[i]&&wanted[i];}
 void runtime_cheat_available_set(int i,int v){available[i]=v;}
 void *runtime_hle_wrap_named(void *p,const char *name){(void)name;return p;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_charge_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_charge_v143.h"
 static unsigned checks,reads,types;
 #define CHECK(x) do{checks++;if(!(x)){fprintf(stderr,"failed line %d: %s\n",__LINE__,#x);abort();}}while(0)
 static float weaponRate;

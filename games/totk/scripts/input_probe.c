@@ -1,5 +1,5 @@
 #include "../runtime/runtime.h"
-#include "../runtime/pickup_assist.h"
+#include "../runtime/common/pickup_assist.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

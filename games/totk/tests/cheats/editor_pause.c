@@ -33,8 +33,8 @@ static unsigned pickup_word(const void *base,size_t offset) {
 }
 static int cheat_stack_limit_for(int limit) { return limit; }
 
-#include "cheats_patch_v143.h"
-#include "game_editors_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/game_editors_v143.h"
 
 static uint8_t actor[0x5b8], components[0x3b0], player[0x20], holder[0x30];
 static uint8_t pouch[0x1fcbe], database[0x68], arrow_info[0x160];

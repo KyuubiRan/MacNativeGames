@@ -8,7 +8,7 @@
 #include "runtime.h"
 #include <TargetConditionals.h>
 #if defined(TOTK_GAME_V143) && !TARGET_OS_IPHONE
-#include "game_editors.h"
+#include "common/game_editors.h"
 #endif
 #include "fs_host.h"
 #include "game_version.h"

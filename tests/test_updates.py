@@ -67,6 +67,14 @@ def game_data(tree, version):
         p=tree/f'build/game-data/{version}'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'test')
 
 
+def fake_v143_catalogs(res, _index, _image, _logs):
+    """The synthetic bundle does not contain a retail RomFS."""
+    editor = res / 'build/editors-v143/catalog.json'
+    editor.parent.mkdir(parents=True, exist_ok=True)
+    editor.write_text('{"schema":1,"items":{}}')
+    (res / 'build/esp-v143.json').write_text('{"version":1,"actors":{},"placements":[]}')
+
+
 class Updates(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -77,6 +85,7 @@ class Updates(unittest.TestCase):
                             [('header_key', HEADER), ('key_area_key_application_00', AREA), ('titlekek_00', TITLEKEK)]))
         self.update = self.root/'update.nsp'
         self.update.write_bytes(partition([('program.nca', update_nca()), ('common.tik', ticket())]))
+        self.enterContext(patch.object(build_app, 'stage_v143_catalogs', side_effect=fake_v143_catalogs))
 
     def test_real_ticket_signature_byte_order(self):
         self.assertEqual(ticket()[:4], b'\x04\x00\x01\x00')
@@ -301,6 +310,7 @@ class Updates(unittest.TestCase):
                 res=out/'Contents/Resources/totk'
                 self.assertFalse((res/'build'/f'totk-native-{version}').exists())
                 self.assertTrue((res/'build/totk-native').exists())
+                self.assertEqual((res/'build/esp-v143.json').is_file(), version=='v143')
                 self.assertTrue((res/f'rewritten/{version}/main.patched.bin').exists())
                 self.assertTrue((res/'build/shader-seed/seed-manifest.json').exists())
                 self.assertTrue((res/'build/pso_title.tsv').exists())   # the list the first frame waits for

@@ -58,7 +58,8 @@ static NSInteger cheat_row(int id){
 }
 static NSInteger pickup_row(int setting){
  NSArray<NSString *> *titles=@[settings_text("长按拾取","Hold pickup"),settings_text("长按触发时间（毫秒）","Hold threshold (ms)"),
-  settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),settings_text("自动拾取","Auto pickup")];
+  settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),settings_text("自动拾取","Auto pickup"),
+  settings_text("自动拾取最大距离（米）","Auto pickup maximum distance (m)")];
  for(NSUInteger i=0;i<settingsPanel.rows.count;i++)if([settingsPanel.rows[i].title isEqualToString:titles[(NSUInteger)setting]])return (NSInteger)i;
  CHECK(0);return 0;
 }
@@ -76,6 +77,10 @@ int main(int argc,char **argv){@autoreleasepool{
  NSString *controls=[@(argv[1]) stringByAppendingPathComponent:@"controls.txt"];setenv("TOTK_CONTROLS",controls.UTF8String,1);
  NSString *retiredFile=[@(argv[1]) stringByAppendingPathComponent:@"cheat-enemy-info.txt"];
  CHECK([@"1\n" writeToFile:retiredFile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+ NSString *stealthFile=[@(argv[1]) stringByAppendingPathComponent:@"cheat-stealth.txt"];
+ CHECK([@"1\n" writeToFile:stealthFile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+ NSString *stealthLevelFile=[@(argv[1]) stringByAppendingPathComponent:@"cheat-stealth-level.txt"];
+ CHECK([@"0\n" writeToFile:stealthLevelFile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
  [NSApplication sharedApplication];controller_map_default(controllerMap,controllerModes);
  window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1000,760) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
  window.releasedWhenClosed=NO;window.contentView=[[TOTKInputView alloc] initWithFrame:window.contentView.bounds];
@@ -138,8 +143,12 @@ int main(int argc,char **argv){@autoreleasepool{
  turn_sensitivity_load();CHECK(runtime_turn_sensitivity(0)==10&&runtime_turn_sensitivity(1)==34);
  runtime_turn_sensitivity_set(0,10);runtime_turn_sensitivity_set(1,10);
  CHECK(!settings_turn_sensitivity_row(0).set);runtime_turn_sensitivity_available_set(1);
+ NSString *legacyRangeFile=[@(argv[1]) stringByAppendingPathComponent:@"pickup-auto-range-dm.txt"];
+ CHECK([@"245\n" writeToFile:legacyRangeFile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
  runtime_pickup_available_set(1);
  for(int c=0;c<CHEAT_COUNT;c++)runtime_cheat_available_set(c,1);
+ CHECK(runtime_cheat_value(CHEAT_STEALTH)==1);
+ runtime_cheat_set(CHEAT_STEALTH,0);
  settings_controller_tick(pad(0),NO,YES,0);settings_controller_tick(pad(SETTINGS_CHORD),YES,YES,0.1);CHECK(settingsOpen&&textCapture==1);
  CHECK(settingsPanel.controllerTargets.count==settingsPanel.rows.count+(settingsPanel.page==SETTINGS_PAGE_DISPLAY?settingsPanel.displayButtons.count:0));   /* the display page: its buttons after the rows */
  CHECK(runtime_pickup_setting(0)==0&&runtime_pickup_setting(1)==100&&runtime_pickup_setting(2)==50);
@@ -160,7 +169,7 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK(runtime_turn_sensitivity(source)==17&&((NSSlider *)row.control).doubleValue==17);
   runtime_turn_sensitivity_set(source,10);[row refresh];
  }
- [settingsPanel selectPage:SETTINGS_PAGE_MODS];NSUInteger expectedCheatRows=4+CHEAT_COUNT-1;
+ [settingsPanel selectPage:SETTINGS_PAGE_MODS];NSUInteger expectedCheatRows=PICKUP_SETTING_COUNT+CHEAT_COUNT-1;
 #ifdef TOTK_SETTINGS_EDITORS
  expectedCheatRows+=2;
 #endif
@@ -176,12 +185,32 @@ int main(int argc,char **argv){@autoreleasepool{
  runtime_pickup_setting_set(0,0);CHECK(!runtime_pickup_setting(0));
  runtime_pickup_setting_set(1,100);runtime_pickup_setting_set(2,50);
  CHECK(!runtime_pickup_setting(3));settingsPanel.controllerIndex=pickup_row(3);press(1ull<<14);CHECK(runtime_pickup_setting(3));
+ TOTKSettingRow *rangeRow=settingsPanel.rows[pickup_row(PICKUP_AUTO_RANGE_M)];
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==PICKUP_AUTO_RANGE_NATIVE&&rangeRow.slider);
+ CHECK([rangeRow.valueLabel.stringValue isEqualToString:settings_text("原版","Game")]);
+ settingsPanel.controllerIndex=pickup_row(PICKUP_AUTO_RANGE_M);press(1ull<<14);
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==1&&[rangeRow.valueLabel.stringValue isEqualToString:@"1"]);
+ NSString *rangeFile=[@(argv[1]) stringByAppendingPathComponent:@"pickup-auto-range-m.txt"];
+ CHECK([[NSString stringWithContentsOfFile:rangeFile encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"1\n"]);
+ runtime_pickup_setting_set(PICKUP_AUTO_RANGE_M,PICKUP_AUTO_RANGE_MAX_M+1);
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==1);
+ CHECK(rangeRow.sliderMax==100);
+ ((NSSlider *)rangeRow.control).doubleValue=42.2;
+ [rangeRow changed:rangeRow.control];
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==42&&[rangeRow.valueLabel.stringValue isEqualToString:@"42"]);
+ ((NSSlider *)rangeRow.control).intValue=100;
+ [rangeRow changed:rangeRow.control];
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==100&&[rangeRow.valueLabel.stringValue isEqualToString:@"100"]);
+ atomic_store(&pickupValues[PICKUP_AUTO_RANGE_M],PICKUP_AUTO_RANGE_NATIVE);pickup_settings_load();
+ CHECK(runtime_pickup_setting(PICKUP_AUTO_RANGE_M)==100);
  runtime_pickup_setting_set(3,0);CHECK(!runtime_pickup_setting(3));
  uint64_t dropBefore=runtime_now_ns();runtime_pickup_drop_committed();uint64_t dropAfter=runtime_now_ns();
  CHECK(runtime_pickup_auto_resume_time()>=dropBefore+3000000000ULL&&runtime_pickup_auto_resume_time()<=dropAfter+3000000000ULL);
  for(int c=0;c<CHEAT_COUNT;c++){
   if(c==CHEAT_UNUSED_23){CHECK(!runtime_cheat_available(c)&&runtime_cheat_value(c)==0);continue;}
   if(c==CHEAT_NOCLIP_SPEED){CHECK(runtime_cheat_value(c)==10);continue;} /* auxiliary speed has no Off value */
+  if((c>=CHEAT_KILL_AURA_RANGE&&c<=CHEAT_KILL_AURA_INTERVAL)||c==CHEAT_KILL_AURA_ENEMIES||
+     (c>=CHEAT_AUTO_BREAK_RANGE&&c<=CHEAT_AUTO_BREAK_CONTAINERS))continue;
   CHECK(!runtime_cheat_enabled(c));settingsPanel.controllerIndex=cheat_row(c);press(1ull<<14);CHECK(runtime_cheat_enabled(c));
   CHECK(atomic_load(runtime_cheat_switch(c))==1);runtime_cheat_available_set(c,0);CHECK(!runtime_cheat_enabled(c));
   runtime_cheat_available_set(c,1);CHECK(runtime_cheat_enabled(c));runtime_cheat_set(c,0);
@@ -192,7 +221,7 @@ int main(int argc,char **argv){@autoreleasepool{
        CHEAT_CRITICAL==19&&CHEAT_SHRINE_UNLOCK==20&&CHEAT_NOCLIP==21&&CHEAT_NOCLIP_SPEED==22&&CHEAT_UNUSED_23==23&&
        CHEAT_ONE_HIT==24&&CHEAT_FIRE_IMMUNITY==25&&CHEAT_FREEZE_IMMUNITY==26&&CHEAT_ELECTRIC_IMMUNITY==27&&CHEAT_GLOOM_IMMUNITY==28&&
        CHEAT_PICKUP_FULL==29&&CHEAT_STACK_LIMIT==30&&CHEAT_ARROW_HOMING==31&&CHEAT_FALL_IMMUNITY==32&&CHEAT_ENEMY_HP==33&&
-       CHEAT_MASTER_SWORD_STATE==34&&CHEAT_COUNT==35);
+       CHEAT_MASTER_SWORD_STATE==34&&CHEAT_KILL_AURA==35);
  const char *oldFiles[]={"cheat-durability.txt","cheat-food.txt","cheat-arrows.txt","cheat-items.txt","cheat-stealth.txt",
   "cheat-temperature.txt","cheat-health.txt","cheat-stamina.txt","cheat-ultrahand.txt","cheat-fast-bow.txt","cheat-energy.txt",
   "cheat-device-lifetime.txt","cheat-buff-time.txt","cheat-autobuild-free.txt","cheat-pickup-multiplier.txt","cheat-move-speed.txt",
@@ -209,7 +238,42 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheat_row(CHEAT_FAST_BOW)+1==cheat_row(CHEAT_ARROW_HOMING));
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ARROW_HOMING)].title isEqualToString:@"箭矢追踪"]);
  CHECK([settingsPanel.rows[cheat_row(CHEAT_FALL_IMMUNITY)].title isEqualToString:@"免疫摔落伤害"]);
- CHECK(cheat_row(CHEAT_ONE_HIT)+1==cheat_row(CHEAT_ENEMY_HP));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_STEALTH)].title isEqualToString:@"隐匿模式"]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_STEALTH)].control isKindOfClass:NSSwitch.class]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_NO_AGGRO)].title isEqualToString:@"无仇恨（笨怪）"]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_WATERFALL)].title isEqualToString:@"攀瀑"]);
+ CHECK(cheat_row(CHEAT_ONE_HIT)+1==cheat_row(CHEAT_KILL_AURA));
+ CHECK(cheat_row(CHEAT_KILL_AURA_AGGRO)+1==cheat_row(CHEAT_ENEMY_HP));
+ CHECK(runtime_cheat_enabled(CHEAT_KILL_AURA_ENEMIES));
+ CHECK(!runtime_cheat_enabled(CHEAT_KILL_AURA_ANIMALS)&&!runtime_cheat_enabled(CHEAT_KILL_AURA_AGGRO));
+ CHECK(!runtime_cheat_enabled(CHEAT_AUTO_BREAK));
+ CHECK(runtime_cheat_value(CHEAT_AUTO_BREAK_RANGE)==25&&runtime_cheat_value(CHEAT_AUTO_BREAK_INTERVAL)==10);
+ CHECK(runtime_cheat_enabled(CHEAT_AUTO_BREAK_MINERALS)&&runtime_cheat_enabled(CHEAT_AUTO_BREAK_TREES)&&runtime_cheat_enabled(CHEAT_AUTO_BREAK_WALLS));
+ CHECK(!runtime_cheat_enabled(CHEAT_AUTO_BREAK_CONTAINERS));
+ CHECK(cheat_row(CHEAT_AUTO_BREAK_WALLS)+1==cheat_row(CHEAT_AUTO_BREAK_CONTAINERS));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_AUTO_BREAK_CONTAINERS)].title isEqualToString:@"可破坏的箱、桶和罐"]);
+ CHECK(!runtime_cheat_enabled(CHEAT_KILL_AURA));
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_KILL_AURA)].title isEqualToString:@"杀戮光环"]);
+ const int auraSettings[]={CHEAT_KILL_AURA_RANGE,CHEAT_KILL_AURA_DAMAGE,CHEAT_KILL_AURA_INTERVAL};
+ const int auraDefaults[]={25,100,10};
+ NSArray *auraTitles=@[@"杀戮光环范围（米）",@"杀戮光环伤害",@"杀戮光环间隔（秒）"];
+ NSArray *auraLabels=@[@"25",@"1000",@"1.0"],*auraNextLabels=@[@"26",@"1010",@"1.1"];
+ for(int i=0;i<3;i++){
+  int id=auraSettings[i];
+  NSInteger index=cheat_row(id);
+  TOTKSettingRow *row=settingsPanel.rows[index];
+  CHECK([row.title isEqualToString:auraTitles[i]]);
+  CHECK(row.sliderStep==1&&row.sliderMin==1&&[row.control isKindOfClass:NSSlider.class]);
+  NSDictionary *attributes=@{NSFontAttributeName:row.valueLabel.font};
+  CHECK(NSWidth(row.valueLabel.frame)>=[[row labelForValue:row.sliderMax] sizeWithAttributes:attributes].width+4);
+  CHECK(NSMaxX(row.control.frame)<NSMinX(row.valueLabel.frame));
+  CHECK(runtime_cheat_value(id)==auraDefaults[i]&&[row.valueLabel.stringValue isEqualToString:auraLabels[i]]);
+  settingsPanel.controllerIndex=index;press(1ull<<14);
+  CHECK(runtime_cheat_value(id)==auraDefaults[i]+1&&[row.valueLabel.stringValue isEqualToString:auraNextLabels[i]]);
+  atomic_store(&cheatRequested[id],auraDefaults[i]);atomic_store(&cheatEffective[id],0);cheat_settings_load();
+  CHECK(runtime_cheat_value(id)==auraDefaults[i]+1);
+  runtime_cheat_set(id,auraDefaults[i]);
+ }
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ENEMY_HP)].title isEqualToString:@"显示怪物血量"]);
  CHECK(cheat_row(CHEAT_GLOOM_IMMUNITY)+1==cheat_row(CHEAT_FALL_IMMUNITY));
  runtime_cheat_set(CHEAT_FALL_IMMUNITY,1);atomic_store(&cheatRequested[CHEAT_FALL_IMMUNITY],0);atomic_store(&cheatEffective[CHEAT_FALL_IMMUNITY],0);
@@ -293,7 +357,8 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK(!heading.editable&&!heading.selectable&&heading.refusesFirstResponder);CHECK(heading.action==NULL);
   CHECK([heading.accessibilityRole isEqualToString:NSAccessibilityHeadingRole]);CHECK(![settingsPanel.controllerTargets containsObject:heading]);
  }
- NSArray<NSString *> *expectedHeadings=@[settings_text("玩家","Player"),settings_text("物品","Items"),settings_text("敌人","Enemies"),settings_text("世界","World"),settings_text("其他","Other")];
+ NSArray<NSString *> *expectedHeadings=@[settings_text("玩家","Player"),settings_text("Buff","Buffs"),settings_text("物品","Items"),settings_text("敌人","Enemies"),
+  settings_text("采集","Gathering"),settings_text("世界","World"),settings_text("其他","Other")];
 #ifdef TOTK_SETTINGS_EDITORS
  expectedHeadings=[expectedHeadings arrayByAddingObject:settings_text("编辑器","Editors")];
 #endif
@@ -301,10 +366,17 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(cheat_row(CHEAT_NOCLIP)+1==cheat_row(CHEAT_NOCLIP_SPEED));
  CHECK(cheat_row(CHEAT_NOCLIP)==0&&cheat_row(CHEAT_NOCLIP_SPEED)==1);
  CHECK(cheat_row(CHEAT_CRITICAL)+1==cheat_row(CHEAT_MASTER_SWORD_STATE));
- CHECK(cheat_row(CHEAT_MASTER_SWORD_STATE)+1==pickup_row(3));
+ CHECK(cheat_row(CHEAT_MASTER_SWORD_STATE)+1==cheat_row(CHEAT_MASTER_SWORD_RECHARGE));
+ CHECK(cheat_row(CHEAT_MASTER_SWORD_RECHARGE)+1==cheat_row(CHEAT_BUFF_TIME));
+ CHECK(cheat_row(CHEAT_FALL_IMMUNITY)+1==pickup_row(3));
  CHECK([cheat_section(CHEAT_MASTER_SWORD_STATE) isEqualToString:settings_text("玩家","Player")]);
+ CHECK([cheat_section(CHEAT_MASTER_SWORD_RECHARGE) isEqualToString:settings_text("玩家","Player")]);
+ CHECK([cheat_section(CHEAT_DRAGON_COOLDOWN) isEqualToString:settings_text("采集","Gathering")]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_MASTER_SWORD_RECHARGE)].title isEqualToString:settings_text("大师之剑恢复无冷却","Instant Master Sword recharge")]);
+ CHECK([settingsPanel.rows[cheat_row(CHEAT_DRAGON_COOLDOWN)].title isEqualToString:settings_text("龙素材快速恢复（约1秒）","Fast dragon material recharge (~1s)")]);
  CHECK(cheat_row(CHEAT_ITEMS)+1==cheat_row(CHEAT_ONE_HIT));
- CHECK(pickup_row(3)+1==pickup_row(0)&&pickup_row(0)+1==pickup_row(1)&&pickup_row(1)+1==pickup_row(2));
+ CHECK(pickup_row(3)+1==pickup_row(PICKUP_AUTO_RANGE_M)&&pickup_row(PICKUP_AUTO_RANGE_M)+1==pickup_row(0));
+ CHECK(pickup_row(0)+1==pickup_row(1)&&pickup_row(1)+1==pickup_row(2));
  CHECK(pickup_row(2)+1==cheat_row(CHEAT_PICKUP_FULL));
  CHECK(cheat_row(CHEAT_PICKUP_FULL)+1==cheat_row(CHEAT_STACK_LIMIT));
  CHECK(cheat_row(CHEAT_STACK_LIMIT)+1==cheat_row(CHEAT_PICKUP_MULTIPLIER));
@@ -315,8 +387,26 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([settingsPanel.rows[cheat_row(CHEAT_ONE_HIT)].sectionTitle isEqualToString:settings_text("敌人","Enemies")]);
  CHECK(cheat_row(CHEAT_ONE_HIT)<cheat_row(CHEAT_ENERGY));
  CHECK([cheat_section(CHEAT_ONE_HIT) isEqualToString:settings_text("敌人","Enemies")]);
- const int immunities[]={CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY};
- for(unsigned i=0;i<sizeof immunities/sizeof*immunities;i++)CHECK([cheat_section(immunities[i]) isEqualToString:settings_text("玩家","Player")]);
+ const int immunities[]={CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,
+  CHEAT_FALL_IMMUNITY,CHEAT_SLIP_PROOF,CHEAT_TEMPERATURE,CHEAT_WATERFALL,CHEAT_BUFF_TIME,CHEAT_STEALTH,
+  CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED};
+ for(unsigned i=0;i<sizeof immunities/sizeof*immunities;i++)CHECK([cheat_section(immunities[i]) isEqualToString:settings_text("Buff","Buffs")]);
+ for(int id=CHEAT_BUFF_HEAT_RESIST;id<=CHEAT_BUFF_GLOW;id++){
+  TOTKSettingRow *row=settingsPanel.rows[cheat_row(id)];
+  CHECK([cheat_section(id) isEqualToString:settings_text("Buff","Buffs")]);
+  CHECK([row.control isKindOfClass:NSPopUpButton.class]);
+  NSPopUpButton *popup=(NSPopUpButton *)row.control;
+  int maximum=id<=CHEAT_BUFF_COLD_RESIST?2:3;
+  CHECK(popup.numberOfItems==maximum+1);
+  for(int value=0;value<=maximum;value++){
+   [popup selectItemAtIndex:value];CHECK([popup sendAction:popup.action to:popup.target]);
+   CHECK(runtime_cheat_value(id)==value);
+  }
+  runtime_cheat_set(id,99);CHECK(runtime_cheat_value(id)==maximum);
+  atomic_store(&cheatRequested[id],0);atomic_store(&cheatEffective[id],0);cheat_settings_load();
+  CHECK(runtime_cheat_value(id)==maximum);
+  runtime_cheat_set(id,0);
+ }
  const int added[]={CHEAT_ONE_HIT,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_PICKUP_FULL};
  const char *addedFiles[]={"cheat-one-hit.txt","cheat-fire-immunity.txt","cheat-freeze-immunity.txt","cheat-electric-immunity.txt","cheat-gloom-immunity.txt","cheat-pickup-full.txt"};
  for(unsigned i=0;i<sizeof added/sizeof*added;i++){

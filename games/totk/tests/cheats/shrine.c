@@ -9,15 +9,15 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static _Atomic int requested[CHEAT_COUNT],available[CHEAT_COUNT];
 int runtime_cheat_enabled(int k){return atomic_load(&available[k])&&atomic_load(&requested[k]);}
 void runtime_cheat_available_set(int k,int v){atomic_store(&available[k],v);}
 void runtime_cheat_set(int k,int v){atomic_store(&requested[k],v);}
 void *runtime_hle_wrap_named(void *f,const char *n){(void)n;return f;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_shrine_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_shrine_v143.h"
 extern int shrine_call(void*,void*,uint8_t*,uint32_t);
 extern int shrine_capsule_category(void*,void*,void*);
 extern int shrine_capsule_menu(void*,void*);

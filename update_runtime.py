@@ -480,7 +480,7 @@ def main(argv):
             image = romfs / 'romfs.bin'
             if not image.is_file():
                 image = app_image_dir(app, version) / 'romfs.bin'
-            build_app.stage_editor_catalog(new_res, romfs / 'runtime-index.bin', image, logs)
+            build_app.stage_v143_catalogs(new_res, romfs / 'runtime-index.bin', image, logs)
         lists = (new_res / 'build/shader-seed/shader-keys.json').is_file()   # the seed resolve names the rows by
         if not lists:
             say('   the app\'s startup shader seed predates its shader-keys.json, so the app keeps its warm-up lists (--seed makes a new one)')

@@ -24,13 +24,12 @@ static unsigned pickup_word(const void *base,size_t offset) {
     memcpy(&value,(const uint8_t *)base+offset,sizeof value);
     return value;
 }
-#include "cheats_patch_v143.h"
-#include "inventory_bow_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/inventory_bow_v143.h"
 
 extern void apply_bow(void *patch,void *bow);
 extern void read_bow_schema(void *patch,void *row,const void *record,void *heap,const void *resolver,uint32_t field);
-extern void store_held_bow(void *patch,void *data,uint32_t type,const void *handle,uint32_t field,
-                           const void *gear,int category);
+extern void store_held_bow(void *patch,void *data,uint32_t type,const void *handle,uint32_t field,int category);
 __asm__(".text\n"
         ".p2align 2\n"
         "_apply_bow:\n"
@@ -55,18 +54,15 @@ __asm__(".text\n"
         "add sp, sp, #0x40\n"
         "ret\n"
         "_store_held_bow:\n"
-        "stp x22, x23, [sp, #-0x20]!\n"
-        "str x30, [sp, #0x10]\n"
+        "stp x23, x30, [sp, #-16]!\n"
         "mov x16, x0\n"
         "mov x0, x1\n"
         "mov w1, w2\n"
         "mov x2, x3\n"
         "mov w3, w4\n"
-        "mov x22, x5\n"
-        "mov w23, w6\n"
+        "mov w23, w5\n"
         "blr x16\n"
-        "ldr x30, [sp, #0x10]\n"
-        "ldp x22, x23, [sp], #0x20\n"
+        "ldp x23, x30, [sp], #16\n"
         "ret\n");
 
 static void put(void *base,size_t offset,uint32_t word) {
@@ -167,16 +163,23 @@ static void verify_native_save_queue(Module *image) {
         int order=0;
         assert(compare(data,&order,queue[0],queue[2],(int)queue[1])==1&&order==(bow?-1:1));
         if(bow){
-            /* The attached bow has a stock AttackUpPlus ordinal and a custom shot count.
-               The held-equipment writeback must queue the original packed type again. */
-            uint8_t held[0x660]={0};
-            put(held,0x654,inventory_bow_payload(settings)|BOW_SCATTER_FLAG);
-            put(held,0x4f8,2);
+            /* The selected bow slot has a saved pattern. The outgoing actor still publishes FiveWay. */
+            void *writeback=image->base+call_target(image,0x282ac0);
+            inventory_read_enum=(void *)(image->base+0x735698);
+            saved[1]=type;
+            uint32_t readback=0;
+            assert((inventory_read_enum(data,&readback,handle,key)&1)&&readback==type);
             put(data,0x2e0,0);
-            store_held_bow(image->base+call_target(image,0x282ac0),data,native_types[2],handle,key,held,GE_BOW);
-            assert((pickup_word(data,0x2e0)&0xfffff)==1&&queue[0]==type&&queue[1]==1&&queue[2]==member);
-            order=0;
-            assert(compare(data,&order,queue[0],queue[2],(int)queue[1])==1&&order==-1);
+            store_held_bow(writeback,data,native_types[9],handle,key,GE_BOW);
+            assert(!(pickup_word(data,0x2e0)&0xfffff)&&saved[1]==type);
+
+            /* After a reset, the selected bow has a native effect and uses normal writeback. */
+            saved[1]=native_types[0];
+            store_held_bow(writeback,data,native_types[9],handle,key,GE_BOW);
+            assert((pickup_word(data,0x2e0)&0xfffff)==1&&queue[0]==native_types[9]&&queue[1]==1&&queue[2]==member);
+            put(data,0x2e0,0);
+            store_held_bow(writeback,data,native_types[3],handle,key,GE_SHIELD);
+            assert((pickup_word(data,0x2e0)&0xfffff)==1&&queue[0]==native_types[3]);
         }
         free(values);
     }
@@ -202,8 +205,10 @@ int main(int argc,char **argv) {
     load(input,&image,0x2d0154c,4);
     load(input,&image,0x170210,0x1e8);
     load(input,&image,0x170ac4,0x2ac);
+    load(input,&image,0x735698,0x354);
     load(input,&image,0x2aa6b58,0x188);
     fclose(input);
+    put_pointer(image.base,0x39894e8,image.base+0x170d68);
 
     assert(!cheat_hook_call(&image,0xd4b8c4,0xb944fa88,NULL,NULL,0));
     put(image.base,0x209a844,0xd503201f);
@@ -273,7 +278,7 @@ int main(int argc,char **argv) {
                 assert((bow[0x654]&7)==(4|flag));
                 assert(inventory_bow_effective_shots(bow)==(unsigned)effective);
                 assert(pickup_word(bow,0x644)==(modifier==1||modifier==2?10037:30));
-                assert(spread(bow)==(!five&&mode==GE_BOW_SPREAD?(float)angle:1.0f));
+                assert(spread(bow)==(mode==GE_BOW_SPREAD?(float)angle:1.0f));
                 assert(rapid(bow)==(mode==GE_BOW_RAPID?shots:2));
                 assert(rapid_interval(bow)==(mode==GE_BOW_RAPID?4.0f:1.0f));
                 assert(shot_interval(bow)==(!five&&mode==GE_BOW_SPREAD?2.0f:1.0f));
@@ -298,11 +303,6 @@ int main(int argc,char **argv) {
     assert(inventory_bow_effective_shots(bow)==2&&rapid_interval(bow)==1.0f);
     inventory_bow_writeback(NULL,0x12345678,NULL,0,bow);
     assert(effect_type==0x12345678);
-    void *heldWriteback=image.base+call_target(&image,0x282ac0);
-    store_held_bow(heldWriteback,NULL,native_types[0],NULL,0,bow,GE_BOW);
-    assert(effect_type==native_types[0]); /* A bow reset writes the native enum again. */
-    store_held_bow(heldWriteback,NULL,native_types[3],NULL,0,NULL,GE_SHIELD);
-    assert(effect_type==native_types[3]); /* Other gear keeps its existing writeback. */
     assert(!munmap(image.base,image.size));
     puts("pass: bow modes, native parameters, save writeback, copy, and reset");
     return 0;

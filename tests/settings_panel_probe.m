@@ -125,10 +125,12 @@ static int fakeTurnSensitivity[RUNTIME_TURN_COUNT]={10,10};
 int runtime_turn_sensitivity(int source){return fakeTurnSensitivity[source];}
 void runtime_turn_sensitivity_set(int source,int tenths){fakeTurnSensitivity[source]=tenths;}
 int runtime_turn_sensitivity_available(void){return 1;}
-/* Optional native hooks are absent in this frontend-only fixture. */
+/* The 1.4.3 output fixture links its production camera-distance hooks. */
+#if !defined(TOTK_GAME_V143)
 int runtime_camera_distance_available(void){return 0;}
 int runtime_camera_distance_cm(void){return 0;}
 void runtime_camera_distance_set(int cm){(void)cm;}
+#endif
 int runtime_pickup_available(void){return 0;}
 int runtime_pickup_setting(int setting){(void)setting;return 0;}
 void runtime_pickup_setting_set(int setting,int value){(void)setting;(void)value;}
@@ -306,7 +308,7 @@ static void persistence_probe(const char *action) {
     window.contentView = [[TOTKInputView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 720)];
     if (!strcmp(action, "save")) {
         settings_test_output_init(); settings_test_aspect_init(16.0 / 9); settingsPanel = [TOTKSettingsPanel new];
-        pick(@"Overlay", @"FPS + playtime"); pick(@"Frame interpolation", @"40+40");
+        pick(@"FPS display", @"FPS only"); pick(@"Frame interpolation", @"40+40");
         pick(@"Resolution", outputChoice); pick(@"Aspect ratio", @"21:9"); flip(@"Edge smoothing", YES);
         assert(fakeLock == 0 && mfx_requested() == MFX_40); return;
     }
@@ -541,12 +543,16 @@ int main(int argc, const char **argv) { @autoreleasepool {
     runtime_input_key_synthetic(18, 1); runtime_input_key_synthetic(18, 1); tick(); runtime_input_key_synthetic(18, 0); tick();
     assert(settingsOpen && fakeSettingsCapture && settingsPanel && !settingsPanel.hidden && settingsPanel.superview == window.contentView);
     assert(NSContainsRect(window.contentView.bounds, settingsPanel.frame));
-    assert(settingsPanel.allRows.count == 27 + TOTK_V143 + BOTW_V190 + (TOTK_V143 && totk_hdr_available() ? SETTINGS_HDR_ROWS : 0));   /* + the HDR rows on 1.4.3 (PR #1129) */   /* 17 (anisotropy last on the display page, controller
-                                                                 background input on the input page), the user page's
-                                                                 two, then the effects page: FOV, two distances, shadows,
-                                                                 depth of field, FXAA, sharpening and effect switches
-                                                                 (1.4.3, and Breath of the Wild 1.9.0 with its shadow
-                                                                 resolution and AO live), or eight greyed rows */
+    /* Shared pages retain their controls while optional native mods add rows. */
+    NSUInteger initialCounts[SETTINGS_PAGES]={0};
+    for (TOTKSettingRow *r in settingsPanel.allRows) {
+        assert(r.page>=0 && r.page<SETTINGS_PAGES && r.title.length && r.control);
+        initialCounts[r.page]++;
+    }
+    assert(initialCounts[SETTINGS_PAGE_DISPLAY]==5 && initialCounts[SETTINGS_PAGE_INPUT]==10);
+    assert(initialCounts[SETTINGS_PAGE_USERS]==2 && initialCounts[SETTINGS_PAGE_EFFECTS]>=8);
+    assert(initialCounts[SETTINGS_PAGE_MODS]>0);
+
 
     /* Native 4K modes as game_patches.c serves them for 1.2.1 (the fixture swaps in a 4K swapchain); off again before
        the rows below read the mode. */
@@ -562,23 +568,29 @@ int main(int argc, const char **argv) { @autoreleasepool {
     settings_test_output_4k(0);
 #endif
 
-    /* FPS graph: a switch (here off at start; frontend.m turns it on when nothing is saved), kept in fps-graph.txt
-       that both games share (user 2026-10-29). */
-    assert(!switched(@"FPS graph"));
-    int shared0 = sharedSaves;
-    flip(@"FPS graph", YES); assert(fpsGraphEnabled && !strcmp(savedName, "fps-graph.txt") && !strcmp(savedWord, "on") && sharedSaves == shared0 + 1);
-    flip(@"FPS graph", NO); assert(!fpsGraphEnabled && !strcmp(savedWord, "off") && sharedSaves == shared0 + 2);
-
-    /* Overlay: all -> FPS + playtime -> off; the corner box follows. */
+    /* Unified FPS display controls both text and graph, and persists one mode. */
     hud_publish(HUD_FPS, "FPS 60  2560x1440", 0); hud_publish(HUD_SHADER, "New shaders 3 / total 9", 0);
-    shows(@"Overlay", @"All (FPS, shaders, load, playtime)");
-    pick(@"Overlay", @"FPS + playtime"); assert(fps_overlay_hud_mode() == HUD_MODE_MINIMAL);
-    if (hudBox) { TOTKHudBox *b = (TOTKHudBox *)hudBox; assert(!b.hidden && [b.label.stringValue isEqualToString:@"FPS 60  2560x1440\nPlaytime  0 h 00 m\nSettings: key 1 · controller L3 + R3"]); }   /* the last line: how to open this panel (a DualSense connected) */
-    pick(@"Overlay", @"Off"); assert(fps_overlay_hud_mode() == HUD_MODE_OFF && (!hudBox || hudBox.hidden));
-    pick(@"Overlay", @"All (FPS, shaders, load, playtime)");
-    if (hudBox) assert(!hudBox.hidden && [((TOTKHudBox *)hudBox).label.stringValue containsString:@"New shaders"]);
-
-    if (hudBox) assert([((TOTKHudBox *)hudBox).label.stringValue containsString:@"Playtime  0 h 00 m"]);
+    shows(@"FPS display", @"Full information");
+    pick(@"FPS display", @"FPS only");
+    assert(fps_overlay_hud_mode()==HUD_MODE_MINIMAL && !fpsGraphEnabled);
+    assert(!strcmp(savedName,"graphics-overlay.txt") && !strcmp(savedWord,"2"));
+    if (hudBox) {
+        TOTKHudBox *box=(TOTKHudBox *)hudBox;
+        assert(!box.hidden && !box.label.hidden);
+        assert([box.label.stringValue hasPrefix:@"FPS current "] && [box.label.stringValue containsString:@" / average "]);
+        assert(![box.label.stringValue containsString:@"Playtime"] && ![box.label.stringValue containsString:@"New shaders"]);
+    }
+    pick(@"FPS display", @"FPS panel");
+    assert(fps_overlay_hud_mode()==HUD_MODE_PANEL && fpsGraphEnabled && !strcmp(savedWord,"3"));
+    if (hudBox) assert(!hudBox.hidden && ((TOTKHudBox *)hudBox).label.hidden);
+    pick(@"FPS display", @"Off");
+    assert(fps_overlay_hud_mode()==HUD_MODE_OFF && !fpsGraphEnabled && (!hudBox || hudBox.hidden) && !strcmp(savedWord,"0"));
+    pick(@"FPS display", @"Full information");
+    assert(fpsGraphEnabled && !strcmp(savedWord,"1"));
+    if (hudBox) {
+        assert(!hudBox.hidden && [((TOTKHudBox *)hudBox).label.stringValue containsString:@"New shaders"]);
+        assert([((TOTKHudBox *)hudBox).label.stringValue containsString:@"Playtime  0 h 00 m"]);
+    }
 
     /* Frame lock: off -> 30 -> 60 -> off. */
     shows(@"Frame lock", @"Off");
@@ -836,14 +848,15 @@ int main(int argc, const char **argv) { @autoreleasepool {
            [menu(@"User this run").titleOfSelectedItem isEqualToString:@"Local"]);
     shows(@"User (from the next launch)", @"Local");
     assert(settingsPanel.controllerTargets.count == 3);
-    {   /* The panel is as tall as its tallest page below the key bindings, the user page's two rows included. */
-        NSUInteger perPage[SETTINGS_PAGES] = {0};
-        for (TOTKSettingRow *r in settingsPanel.allRows) perPage[r.page]++;
-        NSUInteger tallest = 0;
-        for (NSInteger page = 0; page < SETTINGS_PAGE_BINDINGS; page++) if (perPage[page] > tallest) tallest = perPage[page];
-        assert(settingsPanel.frame.size.height >= SETTINGS_TOP + tallest * SETTINGS_ROW_H + SETTINGS_BOTTOM - 1);
-        assert(perPage[SETTINGS_PAGE_USERS] == 2);
+    {   /* Mods scroll independently; all pages and the footer fit the window. */
+        NSRect available=window.contentView.bounds;
+        assert(NSContainsRect(available,settingsPanel.frame));
+        assert(settingsPanel.modsScroll && settingsPanel.modsScroll.hasVerticalScroller);
+        assert(settingsPanel.modsScroll.documentView.frame.size.height>settingsPanel.modsScroll.contentView.bounds.size.height);
+        assert(settingsPanel.versionLabel.frame.size.height>0 && NSMinY(settingsPanel.versionLabel.frame)>=0);
+        assert(initialCounts[SETTINGS_PAGE_USERS]==2);
     }
+
     NSButton *addUser = settingsPanel.userButtons[0];
     assert([addUser.title isEqualToString:@"Add User…"] && !addUser.hidden);
     pick(@"User (from the next launch)", @"Zelda");
@@ -904,14 +917,14 @@ int main(int argc, const char **argv) { @autoreleasepool {
     /* Pages: Display, Input, User and Key bindings; the page shown last opens again. */
     press(18); assert(settingsOpen);
     [settingsPanel selectPage:SETTINGS_PAGE_DISPLAY];
-    assert(settingsPanel.rows.count == 6 && [settingsPanel.rows[0].title isEqualToString:@"Overlay"]);   /* edge smoothing, AO and anisotropy are on the effects page */
+    assert(settingsPanel.rows.count == 5 && [settingsPanel.rows[0].title isEqualToString:@"FPS display"]);   /* edge smoothing, AO and anisotropy are on the effects page */
     /* The display page's bottom right: contribute shaders and star the project, after the rows for a controller; the
        version stays clear of them; a result shows for a moment where the version is. */
     NSButton *contribute = settingsPanel.displayButtons[1], *starButton = settingsPanel.displayButtons[0];
     assert([contribute.title isEqualToString:@"Contribute shaders and pipelines"] && [starButton.title isEqualToString:@"⭐ Star the project"]);
     assert(!contribute.hidden && !starButton.hidden && NSMaxX(contribute.frame) < NSMinX(starButton.frame) && NSMaxX(starButton.frame) <= settingsPanel.frame.size.width - 14);
     assert(NSMaxX(settingsPanel.versionLabel.frame) <= NSMinX(contribute.frame) && contribute.frame.origin.y < 34 && starButton.frame.origin.y < 34);
-    assert(settingsPanel.controllerTargets.count == 8 && settingsPanel.controllerTargets[6] == contribute && settingsPanel.controllerTargets[7] == starButton);
+    assert(settingsPanel.controllerTargets.count == 7 && settingsPanel.controllerTargets[5] == contribute && settingsPanel.controllerTargets[6] == starButton);
     assert(settingsPanel.effectsButtons[0].hidden);   /* "Reset to defaults" only on the effects page */
     NSString *versionText = settingsPanel.versionLabel.stringValue;
     [settingsPanel note:@"Thank you!"]; assert([settingsPanel.versionLabel.stringValue isEqualToString:@"Thank you!"]);

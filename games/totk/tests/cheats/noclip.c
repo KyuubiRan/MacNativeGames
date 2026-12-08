@@ -10,7 +10,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 #include "../../zeldaVR/runtime/vr_camera.h"
 vr_cam_state g_vr_cam;
 static int available[CHEAT_COUNT],wanted[CHEAT_COUNT],capture;
@@ -24,8 +24,8 @@ static RuntimeGamepadState input;
 void runtime_gameplay_input_read(RuntimeGamepadState *out){*out=input;}
 void *runtime_hle_wrap_named(void *p,const char *name){(void)name;return p;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_noclip_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_noclip_v143.h"
 static unsigned checks,updates,warps,stops,bodyStops,phase;
 #define CHECK(x) do{checks++;if(!(x)){fprintf(stderr,"failed line %d: %s\n",__LINE__,#x);abort();}}while(0)
 static uint8_t actor[0x5b0],player[0x20],components[0x3b0],physics[0x28],physActor[0x18],bodies[0x20],bodyList[8],camera[0x38];

@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include "../../runtime/cheats.h"
+#include "../../runtime/common/cheats.h"
 #define TARGET_OS_IPHONE 0
 typedef struct {uint8_t *base;uint64_t size,text_end;} Module;
 static int available[CHEAT_COUNT],wanted[CHEAT_COUNT],hooks,forwards;
@@ -19,7 +19,7 @@ int runtime_cheat_available(int i){return available[i];}
 void runtime_cheat_available_set(int i,int on){available[i]=on;}
 int runtime_cheat_enabled(int i){return available[i]&&wanted[i];}
 static int cheat_hook_call(Module *m,uint64_t s,uint32_t w,void *f,const uint32_t *p,unsigned n){(void)m;(void)s;(void)w;(void)f;(void)p;assert(n<=4);hooks++;return 1;}
-#include "../../runtime/cheats_items_v143.h"
+#include "../../runtime/v143/cheats_items_v143.h"
 static uintptr_t seen[7];
 static void fake_delta(void *d,int n,void *e,uint32_t f){forwards++;seen[0]=(uintptr_t)d;seen[1]=(uintptr_t)n;seen[2]=(uintptr_t)e;seen[3]=f;}
 static void fake_scalar(void *d,int n,uint32_t f){fake_delta(d,n,0,f);}

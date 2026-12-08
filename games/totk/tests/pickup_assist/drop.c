@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "../../runtime/runtime.h"
-#include "../../runtime/cheats.h"
+#include "../../runtime/common/cheats.h"
 static int available[CHEAT_COUNT],wanted[CHEAT_COUNT];
 int runtime_cheat_available(int i){return available[i];}
 void runtime_cheat_available_set(int i,int v){available[i]=v;}
@@ -19,8 +19,8 @@ static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);asser
 static uint64_t now,resume;
 static unsigned releases,debited,synced,checks;
 void runtime_pickup_drop_committed(void){releases++;resume=now+3000000000ULL;}
-#include "../../runtime/cheats_patch_v143.h"
-#include "../../runtime/cheats_items_v143.h"
+#include "../../runtime/v143/cheats_patch_v143.h"
+#include "../../runtime/v143/cheats_items_v143.h"
 #define CHECK(x) do{checks++;if(!(x)){fprintf(stderr,"failed line %d: %s\n",__LINE__,#x);abort();}}while(0)
 static void pointer(void*p,size_t at,const void*v){memcpy((char*)p+at,&v,8);}
 static void word(void*p,size_t at,uint32_t v){memcpy((char*)p+at,&v,4);}

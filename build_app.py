@@ -1806,14 +1806,21 @@ def write_main_build_id(nso, target):
     target.write_text(build_id.hex().upper() + '\n')
 
 
-def stage_editor_catalog(res, index, image, logs):
-    """Generate private editor resources inside the app being staged."""
+def stage_v143_catalogs(res, index, image, logs):
+    """Generate private resources inside the app being staged."""
     target = res / 'build/editors-v143'
     say('   preparing the native item names, icons and recipe catalog from the verified game data')
     run([sys.executable, GAME / 'scripts/make_editor_catalog.py', '--index', index,
          '--romfs', image, '--output', target], logs / 'editor-catalog.log')
     if not (target / 'catalog.json').is_file():
         raise BuildError('the item editor catalog could not be prepared')
+
+    esp = res / 'build/esp-v143.json'
+    say('   preparing the entity ESP catalogue from the verified game data')
+    run([sys.executable, GAME / 'scripts/make_esp_catalog.py', '--index', index,
+         '--image', image, '--out', esp], logs / 'esp-catalog.log')
+    if not esp.is_file():
+        raise BuildError('the entity ESP catalogue could not be prepared')
 
 
 def step_app(tree, out, logs, *, version="v0", game='totk', game_data='app', game_data_folder=None, native_4k=False, native_5k=None):
@@ -1833,7 +1840,7 @@ def step_app(tree, out, logs, *, version="v0", game='totk', game_data='app', gam
         clone(tree / rel, res / rel)
     if game == 'totk' and version == 'v143':
         romfs = tree / 'extracted/v143/romfs'
-        stage_editor_catalog(res, romfs / 'runtime-index.bin', romfs / 'romfs.bin', logs)
+        stage_v143_catalogs(res, romfs / 'runtime-index.bin', romfs / 'romfs.bin', logs)
     write_main_build_id(tree / f'extracted/{version}/exefs/main', res / f'extracted/{version}/exefs/main.build-id')
     for rel in (f'extracted/{version}/romfs-patches', f'extracted/{version}/romfs-patches-out', 'extracted/firmware/shared-fonts'):
         if (tree / rel).is_dir():   # Breath of the Wild has no RomFS overlays

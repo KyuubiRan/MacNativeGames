@@ -16,8 +16,8 @@ void runtime_turn_sensitivity_available_set(int value){cameraAvailable=value;}
 void *runtime_hle_wrap_named(void *f,const char *name){(void)name;return f;}
 _Noreturn void runtime_fail(const char *s){fprintf(stderr,"%s\n",s);abort();}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)to-(int64_t)pc;assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "camera_sensitivity_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/camera_sensitivity_v143.h"
 static unsigned tests;
 #define CHECK(x) do{tests++;if(!(x)){fprintf(stderr,"failed line%d: %s\n",__LINE__,#x);abort();}}while(0)
 typedef struct{uint64_t x16,x17,nzcv,stack;uint8_t q31[16];float s8,s9,s10;} State;

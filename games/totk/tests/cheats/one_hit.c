@@ -10,7 +10,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static _Atomic int requested[CHEAT_COUNT],available[CHEAT_COUNT],effective[CHEAT_COUNT];
 static void refresh(int k){atomic_store(&effective[k],atomic_load(&requested[k])&&atomic_load(&available[k]));}
 int runtime_cheat_enabled(int k){return atomic_load(&effective[k]);}
@@ -19,10 +19,10 @@ void runtime_cheat_set(int k,int v){atomic_store(&requested[k],v);refresh(k);}
 const _Atomic int *runtime_cheat_switch(int k){return &effective[k];}
 void *runtime_hle_wrap_named(void *f,const char *n){(void)n;return f;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_one_hit_v143.h"
-#include "cheats_vitals_v143.h"
-#include "cheats_critical_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_one_hit_v143.h"
+#include "v143/cheats_vitals_v143.h"
+#include "v143/cheats_critical_v143.h"
 extern void one_hit_resolver_boundary(void);
 extern void one_hit_health(void*,void*,void*);
 static unsigned checks,hints,resolutions;

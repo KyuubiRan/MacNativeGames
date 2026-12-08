@@ -29,7 +29,7 @@ MALS = re.compile(r'Mals/([A-Z]{2}[a-z]{2})\.Product\.142\.sarc\.zs')
 TEX = ROOT / 'third_party/d2r_gfx/gfx/tex'
 DECODER_SOURCES = (TEX / 'nvn_deswizzle.c', TEX.parent / 'nvn/nvn_tex.c')
 
-# GameEditorCategory in runtime/game_editors.h.
+# GameEditorCategory in runtime/common/game_editors.h.
 CATEGORIES = dict(Weapon=0, Bow=1, Arrow=2, Shield=3, Armor=4, Material=5,
                   Food=6, SpecialParts=7, KeyItem=8, SpecialPower=8)
 PROTECTED = {'Obj_AutoBuilder', 'Obj_OneTouchBond', 'Obj_ReverseRecorder', 'Obj_Tooreroof',

@@ -24,6 +24,21 @@ def offsets(version, build_id=None):
 
 
 class Extraction(unittest.TestCase):
+    def test_v143_actor_and_cooldown_hooks_are_reserved(self):
+        found = offsets('v143')
+        hooks = {0xbea74, 0x41cd8c, 0x41bb20, 0x429358, 0x214f9b4, 0x214ca70,
+                 0x421004, 0x25a1ce0, 0xc3e7c4, 0xc3e984, 0x1c6a834, 0x1c6a988,
+                 0x1c6aa68, 0x1c6aabc, 0x1c6aadc, 0x1c6bcb8, 0x1c6bcd8, 0x5b9220}
+        self.assertTrue(hooks <= found, f'unreserved v143 hooks: {hooks - found}')
+        for version in ('v0', 'v121'):
+            self.assertFalse(hooks & offsets(version), f'v143 hooks leaked into {version}')
+
+    def test_named_hook_sites_follow_their_declarations(self):
+        source = '''const uint64_t site=0x12340, actorUpdate=0x12380;
+                    branch(site, gate); memcpy(m->base+actorUpdate, &jump, 4);'''
+        found = {site.offset for site in patch_sites._sites_in_literals(source, 'fixture.h')}
+        self.assertEqual(found, {0x12340, 0x12380})
+
     def test_v143_native_camera_sensitivity_sites_are_reserved(self):
         found=offsets('v143')
         for site in (0x18ebb4,0x191b84,0x1bd3528,0x23beae8,0x23bed4c,0x23c0ad8,0x23c0c4c,0x23d3128,0x23d32b8):

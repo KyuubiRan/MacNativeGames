@@ -7,7 +7,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 
 static _Atomic int mode;
 static int available;
@@ -30,8 +30,8 @@ static uint32_t branch(uint64_t pc, uint64_t target) {
 }
 
 #define TOTK_GAME_V143 1
-#include "cheats_patch_v143.h"
-#include "cheats_master_sword_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_master_sword_v143.h"
 
 extern int run_selection(void *code, void *node, void *context);
 __asm__(".text\n"

@@ -10,7 +10,7 @@ rewrites anything, with the site named.
 Where the list comes from (no offset is written down twice in this repository):
 
   games/totk/runtime/game_version.h     GAME_ADDR_<logical 1.0.0 address> -> the address in each version
-  games/totk/runtime/*.c                every GAME_ADDR(...) use (main, sdk and subsdk0 runtimes)
+  games/totk/runtime                    every GAME_ADDR(...) use in shared and selected version sources
   games/totk/runtime/game_patches.c     the literal tables of the versions 1.0.0 / 1.2.1
                                         (cloth/hair clock, ultrawide stub sites), per #if block
   games/totk/runtime/game_patches_v143.c the literal Patch tables of 1.4.3
@@ -35,7 +35,17 @@ VERSIONS = ('v0', 'v121', 'v143')
 GUARDS = {'v121': 'TOTK_GAME_V121', 'v143': 'TOTK_GAME_V143'}
 # The version-specific patch source (game_patches.c is shared by 1.0.0 and 1.2.1).
 PATCHER = {'v0': 'game_patches.c', 'v121': 'game_patches.c', 'v143': 'game_patches_v143.c'}
-PATCH_HEADERS = {'v143': ('pickup_assist_v143.h', 'camera_sensitivity_v143.h', 'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h', 'cheats_homing_v143.h', 'cheats_charge_v143.h', 'cheats_ultrahand_v143.h', 'cheats_energy_v143.h', 'cheats_devices_v143.h', 'cheats_buffs_v143.h', 'cheats_autobuild_v143.h', 'cheats_pickup_multiplier_v143.h', 'cheats_movement_v143.h', 'cheats_critical_v143.h', 'cheats_shrine_v143.h', 'cheats_one_hit_v143.h', 'cheats_enemy_hp_v143.h', 'cheats_noclip_v143.h', 'cheats_gloom_v143.h', 'cheats_stack_limit_v143.h', 'cheats_pickup_full_v143.h', 'cheats_master_sword_v143.h', 'inventory_bow_v143.h', 'game_editors_v143.h')}
+PATCH_HEADERS = {'v143': (
+    'pickup_assist_v143.h', 'pickup_remote_v143.h', 'pickup_modal_v143.h', 'camera_sensitivity_v143.h',
+    'cheats_items_v143.h', 'cheats_world_v143.h', 'cheats_vitals_v143.h', 'cheats_actions_v143.h',
+    'cheats_homing_v143.h', 'cheats_charge_v143.h', 'cheats_ultrahand_v143.h', 'cheats_energy_v143.h',
+    'cheats_devices_v143.h', 'cheats_buffs_v143.h', 'cheats_autobuild_v143.h', 'cheats_pickup_multiplier_v143.h',
+    'cheats_movement_v143.h', 'cheats_critical_v143.h', 'cheats_shrine_v143.h', 'cheats_one_hit_v143.h',
+    'cheats_enemy_hp_v143.h', 'cheats_noclip_v143.h', 'cheats_gloom_v143.h', 'cheats_stack_limit_v143.h',
+    'cheats_pickup_full_v143.h', 'cheats_master_sword_v143.h', 'cheats_cooldowns_v143.h',
+    'cheats_kill_aura_v143.h', 'cheats_auto_break_v143.h', 'cheats_no_aggro_v143.h',
+    'inventory_bow_v143.h', 'game_editors_v143.h', 'entity_esp_v143.h',
+)}
 
 Site = namedtuple('Site', 'label offset size')
 MAX_IMAGE = 0x8000000     # 128 MiB: above every main image, below every instruction word a table mentions
@@ -45,11 +55,13 @@ GAME_ADDR = re.compile(r'\bGAME_ADDR\s*\(\s*(0x[0-9a-fA-F]+)\s*\)')
 DIRECTIVE = re.compile(r'#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
 # Literal site tables: Patch initializers ({address, original, replacement}, the address first), flat uint64_t site
 # lists (the ultrawide stub sites) and the two ways a site is written through a helper call.
-PATCH_ENTRY = re.compile(r'\{[ \t]*(0x[0-9a-fA-F]+)[ \t]*,[ \t]*0x[0-9a-fA-F]+[ \t]*,')
+PATCH_ENTRY = re.compile(r'\{[ \t]*(0x[0-9a-fA-F]+)[ \t]*,[ \t]*0x[0-9a-fA-F]+[ \t]*[,}]')
 SITE_LIST = re.compile(r'uint64_t[ \t]+sites\[\][ \t]*=[ \t]*\{([^}]*)\}')
 CHEAT_SITE_LIST = re.compile(r'uint64_t\s+\w*Sites\s*\[\]\s*=\s*\{([^}]*)\}')
 BRANCH_ARG = re.compile(r'\bbranch[ \t]*\([ \t]*(0x[0-9a-fA-F]+)')
 BASE_PLUS = re.compile(r'm->base[ \t]*\+[ \t]*(0x[0-9a-fA-F]+)')
+CONST_SITES = re.compile(r'\bconst\s+uint64_t\s+([^;]+);')
+NAMED_SITE = re.compile(r'\bbranch\s*\(\s*(\w+)|m->base\s*\+\s*(\w+)')
 CLOTH = re.compile(r'cloth_inline\[3\][ \t]*=[ \t]*\{(.*?)\};', re.S)
 CLOTH_ENTRY = re.compile(r'\{([^{}]*)\}')
 CLOTH_CALL = re.compile(r'cloth_call[ \t]*=[ \t]*(0x[0-9a-fA-F]+)[ \t]*,[ \t]*cloth_update[ \t]*=[ \t]*(0x[0-9a-fA-F]+)')
@@ -156,6 +168,16 @@ def _sites_in_literals(text, source):
     for pattern in (BRANCH_ARG, BASE_PLUS):
         for match in pattern.finditer(text):
             found.append((int(match.group(1), 16), _line_of(text, match.start())))
+    # A hook may name its literal site before branch(site, ...) or memcpy(m->base + site, ...).
+    # Read those aliases from their declarations instead of keeping another offset list here.
+    aliases = {}
+    for declaration in CONST_SITES.finditer(text):
+        for name, value in re.findall(r'\b(\w+)\s*=\s*(0x[0-9a-fA-F]+)\b', declaration.group(1)):
+            aliases.setdefault(name, set()).add(int(value, 16))
+    for match in NAMED_SITE.finditer(text):
+        name = match.group(1) or match.group(2)
+        for offset in aliases.get(name, ()):
+            found.append((offset, _line_of(text, match.start())))
     sites = [Site(f'{source}:{line}', offset, 4) for offset, line in found]
     for match in re.finditer(r'const\s+uint64_t\s+\w*PointerSlot\s*=\s*(0x[0-9a-fA-F]+)', text):
         sites.append(Site(f'{source}:{_line_of(text, match.start())} pointer', int(match.group(1), 16), 8))
@@ -170,16 +192,18 @@ def game_addr_sites(version):
     """Every GAME_ADDR(...) use in the runtime sources this version compiles, resolved for it."""
     offsets, found = version_offsets(version), []
     skipped = {'game_version.h', 'game_patches_botw.c'} | {name for name in PATCHER.values() if name != PATCHER[version]}
-    for path in sorted(RUNTIME.glob('*.c')) + sorted(RUNTIME.glob('*.h')):
-        if path.name in skipped:
-            continue
-        text = path.read_text()
-        for match in GAME_ADDR.finditer(text):
-            name = match.group(1).lower()
-            if name not in offsets:
-                _unresolved.add(name)
+    for folder in (RUNTIME, RUNTIME / 'common', RUNTIME / version):
+        for path in sorted(folder.glob('*.[ch]')):
+            source = path.relative_to(RUNTIME).as_posix()
+            if source in skipped:
                 continue
-            found.append(Site(f'{path.name}:{_line_of(text, match.start())}', offsets[name], 4))
+            text = path.read_text()
+            for match in GAME_ADDR.finditer(text):
+                name = match.group(1).lower()
+                if name not in offsets:
+                    _unresolved.add(name)
+                    continue
+                found.append(Site(f'{source}:{_line_of(text, match.start())}', offsets[name], 4))
     return found
 
 
@@ -207,9 +231,8 @@ def patcher_sites(version):
             for number in match.groups():
                 found.append(Site(f'{source} cloth_call/update+{int(number, 16):#x}', int(number, 16), 4))
     for name in PATCH_HEADERS.get(version, ()):
-        header = RUNTIME / name
-        if header.is_file():
-            found.extend(_sites_in_literals(header.read_text(), name))
+        header = RUNTIME / version / name
+        found.extend(_sites_in_literals(header.read_text(), f'{version}/{name}'))
     return found
 
 

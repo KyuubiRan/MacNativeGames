@@ -76,36 +76,7 @@ static uint32_t branch(uint64_t pc,uint64_t target){
     if((delta&3)||delta<-(1<<27)||delta>=(1<<27))runtime_fail("1.4.3 patch branch outside range");
     return 0x14000000|(((uint32_t)(delta>>2))&0x3ffffff);
 }
-#include "cheats_patch_v143.h"
-#include "camera_sensitivity_v143.h"
-#if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
-static void game_editors_tick(void *player);
-#define TOTK_GAME_EDITORS_TICK game_editors_tick
-#endif
-#include "pickup_assist_v143.h"
-#include "cheats_items_v143.h"
-#include "cheats_world_v143.h"
-#include "cheats_vitals_v143.h"
-#include "cheats_actions_v143.h"
-#include "cheats_homing_v143.h"
-#include "cheats_charge_v143.h"
-#include "cheats_ultrahand_v143.h"
-#include "cheats_energy_v143.h"
-#include "cheats_devices_v143.h"
-#include "cheats_buffs_v143.h"
-#include "cheats_autobuild_v143.h"
-#include "cheats_stack_limit_v143.h"
-#include "cheats_pickup_multiplier_v143.h"
-#include "cheats_pickup_full_v143.h"
-#include "cheats_movement_v143.h"
-#include "cheats_critical_v143.h"
-#include "cheats_shrine_v143.h"
-#include "cheats_one_hit_v143.h"
-#include "cheats_enemy_hp_v143.h"
-#include "cheats_noclip_v143.h"
-#include "cheats_gloom_v143.h"
-#include "cheats_master_sword_v143.h"
-#include "game_editors_v143.h"
+#include "v143/cheats_runtime_v143.h"
 /* The actor animation update has a second, unscaled clock for cloth/hair
  * (ordinary animation already receives FrameRateMgr's real-time step). Its
  * explicit time-factor path still constructs {factor / 30, factor} every
@@ -1387,7 +1358,13 @@ __asm__(".text\n.p2align 4\n.globl _vr_view0_hook\n_vr_view0_hook:\n"
         "  ldr q0, [sp]\n  add sp, sp, #16\n"
         "  ldr x17, [x16, #1192]\n  cbz x17, 8f\n  cmp x17, x0\n  b.ne 9f\n"   /* another scene's view set: not cam */
         "8:\n  str x9, [x16, #8]\n"
-        "9:\n  ldr x16, [x16, #1184]\n  br x16\n");
+        "9:\n"
+#if defined(TOTK_GAME_V143)
+        "  adrp x17, _espAvailable@PAGE\n  add x17, x17, _espAvailable@PAGEOFF\n"
+        "  ldar w17, [x17]\n  cbz w17, 10f\n  b _esp_view\n10:\n"
+#endif
+        "  ldr x16, [x16, #1184]\n  br x16\n"
+        );
 extern void vr_view0_hook(void);
 /* Third-person camera distance (settings panel, also without VR): metres further back (negative: closer), kept in
    TOTK_CAMERA_SETTINGS (the launcher: <data>/camera.txt). Without VR nothing else turns the hook on, so it is switched
@@ -1895,16 +1872,7 @@ void runtime_game_patches(Module *m) {
     runtime_survey_init(m);
     if (strcmp(m->name, "main")) runtime_fail("1.4.3 game patches expect main");
 #if !TARGET_OS_IPHONE
-    patch_pickup_assist(m);
-    if(!getenv("TOTK_EXPORT_IOS")){
-        camera_sensitivity_install(m);
-        cheats_items_install(m);cheats_world_install(m);cheats_vitals_install(m);cheats_actions_install(m);cheats_homing_install(m);
-        cheats_charge_install(m);cheats_ultrahand_install(m);cheats_energy_install(m);cheats_devices_install(m);
-        cheats_buffs_install(m);cheats_autobuild_install(m);cheats_pickup_multiplier_install(m);
-        cheats_stack_limit_install(m);cheats_pickup_full_install(m);cheats_movement_install(m);
-        cheats_critical_install(m);cheats_shrine_install(m);cheats_one_hit_install(m);cheats_noclip_install(m);
-        cheats_gloom_install(m);cheats_enemy_hp_install(m);
-    }
+    cheats_v143_install_early(m);
 #endif
     patch_realtime(m);
     patch_output_res(m);
@@ -1939,10 +1907,7 @@ void runtime_game_patches(Module *m) {
     patch_shadow_res(m);
     patch_dof(m);
 #if !TARGET_OS_IPHONE && defined(TOTK_GAME_V143)
-    if(!getenv("TOTK_EXPORT_IOS")){
-        cheats_master_sword_install(m);
-        game_editors_install(m);
-    }
+    cheats_v143_install_late(m);
 #endif
     const char *enabled = getenv("TOTK_FPS60");
     if (enabled && !strcmp(enabled, "0")) {

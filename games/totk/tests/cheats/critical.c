@@ -8,7 +8,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static _Atomic int requested[CHEAT_COUNT],available[CHEAT_COUNT],effective[CHEAT_COUNT];
 static void refresh(int k){atomic_store(&effective[k],atomic_load(&available[k])&&atomic_load(&requested[k]));}
 int runtime_cheat_available(int k){return atomic_load(&available[k]);}
@@ -20,9 +20,9 @@ const _Atomic int *runtime_cheat_switch(int k){return &effective[k];}
 _Noreturn void runtime_fail(const char*m){fprintf(stderr,"%s\n",m);abort();}
 void *runtime_hle_wrap_named(void*f,const char*n){(void)n;return f;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_world_v143.h"
-#include "cheats_critical_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_world_v143.h"
+#include "v143/cheats_critical_v143.h"
 typedef struct{uint64_t x16,x17,nzcv,callee[10],sp_after,sp_before;double d8,d9;} State;
 extern int critical_call(void*,void*,uint64_t*,State*);
 extern int critical_wear_call(void*,int,int,int);

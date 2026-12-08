@@ -9,7 +9,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[1]
 HEADER = REPO / 'zeldaVR/runtime/vr_camera.h'
 DEFAULTS = REPO / 'zeldaVR/gfx/vr_defaults.c'
-SOURCES = [*(REPO / 'games/totk/runtime').glob('*.[chm]'), *(REPO / 'games/totk/third_party/d2r_gfx/gfx/nvn').glob('*.[chm]'),
+SOURCES = [*(REPO / 'games/totk/runtime').rglob('*.[chm]'), *(REPO / 'games/totk/third_party/d2r_gfx/gfx/nvn').glob('*.[chm]'),
            *(REPO / 'zeldaVR/gfx').glob('*.[chm]'), *(REPO / 'games/totk/ios/Sources').glob('*.[chm]')]
 
 

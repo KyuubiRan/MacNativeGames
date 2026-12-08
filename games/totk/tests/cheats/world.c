@@ -8,7 +8,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static _Atomic int requested[CHEAT_COUNT],available[CHEAT_COUNT],effective[CHEAT_COUNT];
 static void refresh(int k){atomic_store(&effective[k],atomic_load(&requested[k])&&atomic_load(&available[k]));}
 int runtime_cheat_available(int k){return atomic_load(&available[k]);}
@@ -19,8 +19,8 @@ const _Atomic int *runtime_cheat_switch(int k){return &effective[k];}
 _Noreturn void runtime_fail(const char*m){fprintf(stderr,"%s\n",m);abort();}
 void *runtime_hle_wrap_named(void*f,const char*n){(void)n;return f;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_world_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_world_v143.h"
 typedef struct{uint64_t x16,x17,nzcv;} State;
 extern float world_call_float(void*,int,void*,State*);
 extern unsigned world_call_int(void*,int,void*,State*);
@@ -94,8 +94,11 @@ int main(int argc,char**argv){
  // Entire groups stay untouched and effectively disabled when any literal guard fails.
  f=fopen(argv[1],"rb");CHECK(f);input=malloc(original);CHECK(input);CHECK(fread(input,1,original,f)==original);fclose(f);memset(m.base,0,m.size);memcpy(m.base,input,original);free(input);cheatStubTop=0;
  for(int k=0;k<CHEAT_COUNT;k++){runtime_cheat_available_set(k,0);runtime_cheat_set(k,1);}
+ write_word(&m,0x2829f4,0xd503201f);
  write_word(&m,0x4cb9b8,0xd503201f);cheats_world_install(&m);
- CHECK(runtime_cheat_available(CHEAT_DURABILITY));CHECK(runtime_cheat_available(CHEAT_TEMPERATURE));CHECK(!runtime_cheat_available(CHEAT_STEALTH));CHECK(!runtime_cheat_enabled(CHEAT_STEALTH));
+ CHECK(!runtime_cheat_available(CHEAT_DURABILITY));CHECK(!runtime_cheat_enabled(CHEAT_DURABILITY));CHECK(runtime_cheat_available(CHEAT_TEMPERATURE));
+ CHECK(*(uint32_t*)(m.base+0x21eca9c)==0x1b09a148);CHECK(*(uint32_t*)(m.base+0x282e58)==0xb9400901);
+ CHECK(!runtime_cheat_available(CHEAT_STEALTH));CHECK(!runtime_cheat_enabled(CHEAT_STEALTH));
  CHECK(*(uint32_t*)(m.base+0x4c4d14)==0x1e204100);CHECK(*(uint32_t*)(m.base+0x4cb9b4)==0xa9424ff4);CHECK(*(uint32_t*)(m.base+0x4cb9b8)==0xd503201f);
  munmap(m.base,m.size);printf("PASS: %u native ARM64 fixture assertions (toggles, NPC isolation, NZCV, x16/x17, epilogue, guard/allocation rejection). No gameplay.\n",tests);return 0;
 }

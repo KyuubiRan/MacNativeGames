@@ -4,7 +4,7 @@
 #include "autoload.h"
 #include "world_survey.h"
 #include "keyboard_map.h"
-#include "pickup_assist.h"
+#include "common/pickup_assist.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>

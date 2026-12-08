@@ -8,7 +8,7 @@ p.add_argument('--main-image',required=True,type=pathlib.Path)
 a=p.parse_args()
 source=pathlib.Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory(prefix='totk-pickup-') as work:
-    for name in ('native','drop'):
+    for name in ('native','drop','remote','modal'):
         binary=pathlib.Path(work)/name
         extra=[str(source/'drop_fixtures.S')] if name=='drop' else []
         subprocess.run(['xcrun','clang','-std=c11','-O1','-Wall','-Wextra','-Werror',str(source/(name+'.c')),*extra,'-o',str(binary)],check=True)

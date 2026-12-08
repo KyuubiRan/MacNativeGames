@@ -276,11 +276,14 @@ static void settings_restore_start(void) {
 
 /* The pages, in tab order. A page added here is counted in perPage (the panel height), given its tab, and its rows a
    SETTINGS_PAGE_* below. VR (zeldaVR) is last and only there while VR is on (settings_pages). */
-#include "pickup_assist.h"
-#include "cheats.h"
+#include "common/pickup_assist.h"
+#include "common/cheats.h"
 #ifdef TOTK_SETTINGS_EDITORS
-#include "game_editors.h"
+#include "common/game_editors.h"
 static void settings_open_editor(int editor);
+#if defined(TOTK_GAME_V143)
+static BOOL settings_esp_available(void);
+#endif
 #endif
 enum { SETTINGS_PAGE_DISPLAY, SETTINGS_PAGE_INPUT, SETTINGS_PAGE_USERS, SETTINGS_PAGE_EFFECTS, SETTINGS_PAGE_MODS, SETTINGS_PAGE_BINDINGS, SETTINGS_PAGE_UPDATE, SETTINGS_PAGE_VR, SETTINGS_PAGES };
 int vr_enabled(void);   /* zeldaVR/gfx/totk_vr.m: a headset link was asked for (TOTK_VR_CONTROL) */
@@ -304,11 +307,13 @@ static void settings_pointer_used(void);
 @property(strong) NSControl *control;
 @property(strong) NSTextField *valueLabel;       /* a slider's value */
 -(BOOL)slider;
+-(NSString *)labelForValue:(int)value;
 -(void)changed:(id)sender;
 -(void)refresh;
 @end
 @implementation TOTKSettingRow
 -(BOOL)slider{return self.sliderMax>self.sliderMin;}
+-(NSString *)labelForValue:(int)value{return self.valueText?self.valueText(value):[NSString stringWithFormat:@"%d",value];}
 -(void)changed:(id)sender{
 #ifdef TOTK_SETTINGS_EDITORS
  if(self.editor){settings_open_editor(self.editor);return;}
@@ -317,20 +322,23 @@ static void settings_pointer_used(void);
   self.values[(NSUInteger)MAX(0,((NSPopUpButton *)sender).indexOfSelectedItem)].intValue;
  if(self.set)self.set(v);
  if(self.slider&&self.valueText)((NSSlider *)sender).intValue=v;
- if(self.valueLabel)self.valueLabel.stringValue=self.valueText?self.valueText(v):[NSString stringWithFormat:@"%d",v];
+ if(self.valueLabel)self.valueLabel.stringValue=[self labelForValue:v];
  [self.control.window makeFirstResponder:self.control.window.contentView];   /* key 1 and Esc keep reaching the window */
  settings_refresh_all();   /* a pick may change another row (frame lock / interpolation) */
 }
 -(void)refresh{
 #ifdef TOTK_SETTINGS_EDITORS
  if(self.editor){
+#if defined(TOTK_GAME_V143)
+  if(self.editor==GE_EDITOR_ESP){self.control.enabled=settings_esp_available();return;}
+#endif
   unsigned flag=self.editor==GE_EDITOR_PLAYER?GE_READY_PLAYER:GE_READY_ITEMS;
   self.control.enabled=(runtime_editors_available()&flag)!=0;
   return;
  }
 #endif
  int v=self.get?self.get():0;
- if(self.slider){NSSlider *s=(NSSlider *)self.control;if(s.intValue!=v)s.intValue=v;self.valueLabel.stringValue=self.valueText?self.valueText(v):[NSString stringWithFormat:@"%d",v];return;}
+ if(self.slider){NSSlider *s=(NSSlider *)self.control;if(s.intValue!=v)s.intValue=v;self.valueLabel.stringValue=[self labelForValue:v];return;}
  if(!self.choices){((NSSwitch *)self.control).state=v?NSControlStateValueOn:NSControlStateValueOff;return;}
  NSPopUpButton *p=(NSPopUpButton *)self.control;
  if(self.firstTitle&&p.numberOfItems){NSString *t=self.firstTitle();if(![[p itemAtIndex:0].title isEqualToString:t])[p itemAtIndex:0].title=t;}
@@ -685,6 +693,8 @@ static TOTKSettingRow *settings_botw_fov_row(void) {
 #endif
 }
 #endif
+#include "common/cheats_panel.h"
+
 static NSArray<TOTKSettingRow *> *settings_rows(void) {
  NSMutableArray<TOTKSettingRow *> *rows=[NSMutableArray array];
  /* Display */
@@ -782,58 +792,7 @@ static NSArray<TOTKSettingRow *> *settings_rows(void) {
  [rows addObject:settings_aniso_row()];
  [rows addObjectsFromArray:settings_effect_rows()];
  for(NSUInteger i=0;i<rows.count;i++)rows[i].page=i<display?SETTINGS_PAGE_DISPLAY:i<input?SETTINGS_PAGE_INPUT:i<users?SETTINGS_PAGE_USERS:SETTINGS_PAGE_EFFECTS;
- NSUInteger mods=rows.count;
- NSMutableArray<TOTKSettingRow *> *pickupRows=[NSMutableArray array];
- if(runtime_pickup_available()){
-  [pickupRows addObject:settings_row(settings_text("自动拾取","Auto pickup"),nil,nil,
-   ^int{return runtime_pickup_setting(3);},^(int v){runtime_pickup_setting_set(3,v);})];
-  [pickupRows addObject:settings_row(settings_text("长按拾取","Hold pickup"),nil,nil,
-   ^int{return runtime_pickup_setting(0);},^(int v){runtime_pickup_setting_set(0,v);})];
-  TOTKSettingRow *hold=settings_row(settings_text("长按触发时间（毫秒）","Hold threshold (ms)"),nil,nil,
-   ^int{return runtime_pickup_setting(1);},^(int v){runtime_pickup_setting_set(1,v);});
-  hold.sliderMin=50;hold.sliderMax=300;[pickupRows addObject:hold];
-  TOTKSettingRow *interval=settings_row(settings_text("连续拾取间隔（毫秒）","Pickup interval (ms)"),nil,nil,
-   ^int{return runtime_pickup_setting(2);},^(int v){runtime_pickup_setting_set(2,v);});
-  interval.sliderMin=20;interval.sliderMax=100;[pickupRows addObject:interval];
- }else [pickupRows addObject:settings_fixed(settings_text("长按拾取","Hold pickup"),settings_text("需要 1.4.3 Mac 运行时支持","Requires the 1.4.3 Mac runtime"))];
- pickupRows.firstObject.sectionTitle=settings_text("物品","Items");
- const char *const cheatZh[]={"无限耐久","无限食物","无限箭矢","无限道具","隐匿模式","无视温度","无限生命","无限耐力","究极手解限","快速拉弓","无限电池","无限左纳乌装置持续时间","无限 Buff","蓝图无消耗","多倍拾取","移速等级","滑落无效","游泳速度等级","快速蓄力","刀刀暴击","神庙装置与蓝图解禁","穿墙模式","穿墙速度",NULL,"一击必杀","免疫燃烧","免疫冰冻","免疫雷电","免疫瘴气","满堆叠时允许拾取","最大堆叠","箭矢追踪","免疫摔落伤害","显示怪物血量","大师之剑状态"};
- const char *const cheatEn[]={"Infinite durability","Infinite food","Infinite arrows","Infinite items","Stealth mode","Ignore temperature","Infinite health","Infinite stamina","Ultrahand limit removal","Fast bow draw","Infinite Zonai energy","Infinite Zonai device duration","Infinite buffs","Free Autobuild","Pickup multiplier","Movement speed level","Slip immunity","Swimming speed","Fast charge attack","Always critical","Unrestricted shrine devices and Autobuild","Noclip mode","Noclip speed",NULL,"One-hit kill","Fire immunity","Freeze immunity","Electric immunity","Gloom immunity","Pickup at full stack","Max stack","Arrow homing","Fall damage immunity","Enemy HP numbers","Master Sword state"};
- const int cheatOrder[]={CHEAT_NOCLIP,CHEAT_NOCLIP_SPEED,
-  CHEAT_HEALTH,CHEAT_STAMINA,CHEAT_BUFF_TIME,CHEAT_STEALTH,CHEAT_TEMPERATURE,CHEAT_FIRE_IMMUNITY,CHEAT_FREEZE_IMMUNITY,CHEAT_ELECTRIC_IMMUNITY,CHEAT_GLOOM_IMMUNITY,CHEAT_FALL_IMMUNITY,CHEAT_MOVE_SPEED,CHEAT_SWIM_SPEED,
-  CHEAT_SLIP_PROOF,CHEAT_FAST_CHARGE,CHEAT_FAST_BOW,CHEAT_ARROW_HOMING,CHEAT_CRITICAL,CHEAT_MASTER_SWORD_STATE,
-  CHEAT_PICKUP_FULL,CHEAT_STACK_LIMIT,CHEAT_PICKUP_MULTIPLIER,CHEAT_DURABILITY,CHEAT_FOOD,CHEAT_ARROWS,CHEAT_ITEMS,
-  CHEAT_ONE_HIT,CHEAT_ENEMY_HP,CHEAT_ENERGY,CHEAT_DEVICE_LIFETIME,CHEAT_SHRINE_UNLOCK,CHEAT_ULTRAHAND,CHEAT_AUTOBUILD};
- for(unsigned order=0;order<sizeof cheatOrder/sizeof *cheatOrder;order++){
-  int c=cheatOrder[order];
-  if(c==CHEAT_PICKUP_FULL)[rows addObjectsFromArray:pickupRows];
-  NSArray<NSString *> *choices=c==CHEAT_PICKUP_MULTIPLIER?@[settings_text("关","Off"),@"2x",@"4x",@"8x",@"16x",@"32x"]:
-   (c==CHEAT_MOVE_SPEED||c==CHEAT_SWIM_SPEED)?@[settings_text("关","Off"),@"Lv.1",@"Lv.2",@"Lv.3"]:
-   c==CHEAT_STACK_LIMIT?@[settings_text("关","Off"),@"9999",@"99999",@"2147483647"]:
-   c==CHEAT_MASTER_SWORD_STATE?@[settings_text("关","Off"),settings_text("不开光","Unpowered"),
-    settings_text("半开光","Half awakened"),settings_text("全开光","Fully awakened")]:nil;
-  NSArray<NSNumber *> *values=c==CHEAT_PICKUP_MULTIPLIER?@[@0,@1,@2,@3,@4,@5]:(choices?@[@0,@1,@2,@3]:nil);
-  TOTKSettingRow *row=runtime_cheat_available(c)?settings_row(settings_text(cheatZh[c],cheatEn[c]),choices,values,
-   ^int{return runtime_cheat_value(c);},^(int v){runtime_cheat_set(c,v);}):
-   settings_fixed(settings_text(cheatZh[c],cheatEn[c]),settings_text("此运行时不可用","Unavailable in this runtime"));
-  row.cheatID=c;
-  if(c==CHEAT_NOCLIP)row.sectionTitle=settings_text("玩家","Player");
-  else if(c==CHEAT_ONE_HIT)row.sectionTitle=settings_text("敌人","Enemies");
-  else if(c==CHEAT_ENERGY)row.sectionTitle=settings_text("世界","World");
-  else if(c==CHEAT_ULTRAHAND)row.sectionTitle=settings_text("其他","Other");
-  if(c==CHEAT_NOCLIP_SPEED&&runtime_cheat_available(c)){row.sliderMin=1;row.sliderMax=50;row.sliderStep=1;}
-  [rows addObject:row];
- }
-#ifdef TOTK_SETTINGS_EDITORS
- TOTKSettingRow *playerEditor=settings_row(settings_text("玩家属性编辑器","Player Editor"),nil,nil,nil,nil);
- playerEditor.editor=GE_EDITOR_PLAYER;
- playerEditor.sectionTitle=settings_text("编辑器","Editors");
- [rows addObject:playerEditor];
- TOTKSettingRow *itemEditor=settings_row(settings_text("物品编辑器","Inventory Editor"),nil,nil,nil,nil);
- itemEditor.editor=GE_EDITOR_ITEMS;
- [rows addObject:itemEditor];
-#endif
- for(NSUInteger i=mods;i<rows.count;i++)rows[i].page=SETTINGS_PAGE_MODS;
+ settings_cheat_rows(rows);
  if(vr_enabled()){   /* zeldaVR, its own page: the game's render resolution again (the display page's setting), camera, VR settings */
   NSUInteger vr=rows.count;
   if(res.count>=2)[rows addObject:settings_row(settings_text("游戏渲染分辨率","Game render resolution"),res,resModes,
@@ -955,7 +914,10 @@ static CGFloat settings_scroll_gutter(void) {
 }
 
 #ifdef TOTK_SETTINGS_EDITORS
-#include "settings_editors.h"
+#include "common/settings_editors.h"
+#if defined(TOTK_GAME_V143)
+#include "common/entity_esp_front.h"
+#endif
 #endif
 
 @interface TOTKSettingsPanel:NSView
@@ -1002,6 +964,11 @@ static CGFloat settings_scroll_gutter(void) {
 @property(strong) TOTKEditorView *editorView;
 -(void)attachEditor:(TOTKEditorView *)view;
 -(void)leaveEditor;
+#endif
+#if defined(TOTK_GAME_V143)
+@property(strong) TOTKESPSettings *espEditor;
+@property(strong) NSScrollView *espScroll;
+-(void)attachESP:(TOTKESPSettings *)editor;
 #endif
 -(void)selectPage:(NSInteger)page;
 -(void)controllerPad:(RuntimeGamepadState)pad time:(double)now active:(BOOL)active;
@@ -1116,10 +1083,21 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
    NSTextField *label=[NSTextField labelWithString:r.title];label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
    label.textColor=[NSColor colorWithCalibratedWhite:0.92 alpha:1];label.frame=NSMakeRect(12,floor((rh-18)/2),rw-SETTINGS_POP_W-24,18);[band addSubview:label];
    if(r.slider){
-    NSSlider *s=[NSSlider sliderWithValue:r.get?r.get():r.sliderMin minValue:r.sliderMin maxValue:r.sliderMax target:nil action:nil];
-    s.continuous=YES;s.frame=NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-20)/2),SETTINGS_POP_W-44,20);r.control=s;
-    NSTextField *value=[NSTextField labelWithString:@""];value.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
-    value.textColor=label.textColor;value.alignment=NSTextAlignmentRight;value.frame=NSMakeRect(rw-46,floor((rh-18)/2),34,18);[band addSubview:value];r.valueLabel=value;
+    int current=r.get?r.get():r.sliderMin;
+    NSTextField *value=[NSTextField labelWithString:[r labelForValue:current]];
+    value.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
+    value.textColor=label.textColor;value.alignment=NSTextAlignmentRight;
+    CGFloat valueWidth=34;
+    NSDictionary *attributes=@{NSFontAttributeName:value.font};
+    for(NSNumber *number in @[@(r.sliderMin),@(r.sliderMax),@(current)]){
+     CGFloat width=ceil([[r labelForValue:number.intValue] sizeWithAttributes:attributes].width)+8;
+     valueWidth=MAX(valueWidth,width);
+    }
+    CGFloat valueX=rw-12-valueWidth,sliderX=rw-SETTINGS_POP_W-8;
+    value.frame=NSMakeRect(valueX,floor((rh-18)/2),valueWidth,18);
+    [band addSubview:value];r.valueLabel=value;
+    NSSlider *s=[NSSlider sliderWithValue:current minValue:r.sliderMin maxValue:r.sliderMax target:nil action:nil];
+    s.continuous=YES;s.frame=NSMakeRect(sliderX,floor((rh-20)/2),MAX(40,valueX-sliderX-8),20);r.control=s;
    }else if(!r.choices){NSSwitch *s=[NSSwitch new];[s sizeToFit];s.frame=NSMakeRect(rw-12-s.frame.size.width,(rh-s.frame.size.height)/2,s.frame.size.width,s.frame.size.height);r.control=s;}
    else{NSPopUpButton *pop=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(rw-SETTINGS_POP_W-8,floor((rh-26)/2),SETTINGS_POP_W,26) pullsDown:NO];[pop addItemsWithTitles:r.choices];
     pop.enabled=r.set!=nil;r.control=pop;}
@@ -1220,7 +1198,11 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 -(void)tabChanged:(NSSegmentedControl *)tabs{[self selectPage:tabs.selectedSegment];}
 -(void)selectPage:(NSInteger)page{
 #ifdef TOTK_SETTINGS_EDITORS
- if(self.editorView)[self leaveEditor];
+ if(self.editorView
+#if defined(TOTK_GAME_V143)
+    ||self.espEditor
+#endif
+ ) [self leaveEditor];
 #endif
  [self endCapture];
  page=page<0?0:page>=settings_pages()?settings_pages()-1:page;
@@ -1239,6 +1221,19 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  [self.window makeFirstResponder:self.window.contentView];   /* key 1 and Esc keep reaching the window */
 }
 #ifdef TOTK_SETTINGS_EDITORS
+#if defined(TOTK_GAME_V143)
+-(void)attachESP:(TOTKESPSettings *)editor{
+ self.espEditor=editor;
+ self.pages[SETTINGS_PAGE_MODS].hidden=YES;
+ self.tabs.enabled=NO;
+ NSScrollView *scroll=settings_scroll_view(self.pages[SETTINGS_PAGE_MODS].frame);
+ [editor fitViewport:scroll.contentView.bounds.size];
+ scroll.documentView=editor.view;
+ self.espScroll=scroll;[self addSubview:scroll];
+ [scroll.contentView scrollToPoint:NSZeroPoint];
+ [scroll reflectScrolledClipView:scroll.contentView];
+}
+#endif
 -(void)attachEditor:(TOTKEditorView *)view{
  if(!view)return;
  [view removeFromSuperview];
@@ -1251,6 +1246,11 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  [self.window makeFirstResponder:self.window.contentView];
 }
 -(void)leaveEditor{
+#if defined(TOTK_GAME_V143)
+ [self.espScroll removeFromSuperview];
+ self.espScroll=nil;
+ self.espEditor=nil;
+#endif
  [self.editorView stop];
  [self.editorView removeFromSuperview];
  self.editorView=nil;
@@ -1619,6 +1619,18 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
  int detected=-1,type=runtime_gamepad_type(&detected);if(!type)type=detected;
  const uint64_t confirm=type==GAMEPAD_TYPE_SWITCH?2u:1u,cancel=type==GAMEPAD_TYPE_SWITCH?1u:2u;
 #ifdef TOTK_SETTINGS_EDITORS
+#if defined(TOTK_GAME_V143)
+ if(self.espEditor){
+  if(edges&cancel){[self.espEditor navigateBack];return;}
+  if(edges&confirm)[self.espEditor confirm];
+  if(direction&&direction<=2&&(direction!=self.previousDirection||now>=self.repeatAt)){
+   [self.espEditor move:direction==1?-1:1];
+   self.repeatAt=now+(direction==self.previousDirection?0.14:0.4);
+  }
+  self.previousDirection=direction;
+  return;
+ }
+#endif
  if(self.editorView){
   if(edges&cancel){[self.editorView back];return;}
   if(direction&&(direction!=self.previousDirection||now>=self.repeatAt)){
@@ -1671,6 +1683,16 @@ enum { SETTINGS_W = 600, SETTINGS_ROW_H = 34, SETTINGS_GAP = 6, SETTINGS_TOP = 9
 static TOTKSettingsPanel *settingsPanel;
 #ifdef TOTK_SETTINGS_EDITORS
 static void settings_open_editor(int editor){
+#if defined(TOTK_GAME_V143)
+ if(editor==GE_EDITOR_ESP){
+  if(!settingsPanel||settingsPanel.espEditor||!settings_esp_available())return;
+  TOTKESPSettings *view=[TOTKESPSettings new];
+  __weak TOTKSettingsPanel *weak=settingsPanel;
+  view.leave=^{[weak leaveEditor];};
+  [settingsPanel attachESP:view];
+  return;
+ }
+#endif
  if(!settingsPanel||settingsPanel.editorView)return;
  __weak TOTKSettingsPanel *weak=settingsPanel;
  TOTKEditorView *view=[[TOTKEditorView alloc] initWithFrame:settingsPanel.pages[SETTINGS_PAGE_MODS].frame editor:editor
@@ -1678,6 +1700,16 @@ static void settings_open_editor(int editor){
  [settingsPanel attachEditor:view];
 }
 static BOOL settings_editor_key(uint16_t key){
+#if defined(TOTK_GAME_V143)
+ TOTKESPSettings *esp=settingsPanel.espEditor;
+ if(esp){
+  switch(key){
+   case 36:case 76:[esp confirm];return YES;
+   case 125:case 126:[esp move:key==125?1:-1];return YES;
+   case 53:[esp navigateBack];return YES;
+  }
+ }
+#endif
  TOTKEditorView *view=settingsPanel.editorView;
  if(!view)return NO;
  switch(key){
@@ -1704,6 +1736,11 @@ static void settings_rebuild(void) {
 #ifdef TOTK_SETTINGS_EDITORS
  TOTKEditorView *editor=settingsPanel.editorView;
  settingsPanel.editorView=nil;
+#if defined(TOTK_GAME_V143)
+ TOTKESPSettings *esp=settingsPanel.espEditor;
+ settingsPanel.espScroll.documentView=nil;
+ settingsPanel.espEditor=nil;
+#endif
 #endif
  settings_panel_replace();[settingsPanel center];[settingsPanel refresh];
  if(settingsPanel.page==page){
@@ -1717,6 +1754,13 @@ static void settings_rebuild(void) {
   editor.leave=^{[weak leaveEditor];};
   [settingsPanel attachEditor:editor];
  }
+#if defined(TOTK_GAME_V143)
+ if(esp){
+  __weak TOTKSettingsPanel *weak=settingsPanel;
+  esp.leave=^{[weak leaveEditor];};
+  [settingsPanel attachESP:esp];
+ }
+#endif
 #endif
 }
 /* The panel in the headset (zeldaVR, "按建议 都做", 2026-10-30: hold the left X on a Quest controller to open it, the
@@ -1747,7 +1791,11 @@ static void settings_show(int open) {   /* main thread */
  if(open){g_settings_controller_active=NO;settings_panel_replace();}else{
   [settingsPanel endCapture];
 #ifdef TOTK_SETTINGS_EDITORS
-  if(settingsPanel.editorView)[settingsPanel leaveEditor];
+  if(settingsPanel.editorView
+#if defined(TOTK_GAME_V143)
+     ||settingsPanel.espEditor
+#endif
+  ) [settingsPanel leaveEditor];
 #endif
  }
  settingsOpen=open;

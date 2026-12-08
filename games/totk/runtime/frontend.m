@@ -132,6 +132,10 @@ static int settingsOpen;
 static BOOL settings_editor_key(uint16_t key);
 #endif
 static void settings_show(int open);
+#if defined(TOTK_GAME_V143)
+static void esp_overlay_frame_presented(void);
+static void esp_overlay_context_changed(void);
+#endif
 /* Mouse mode (the settings panel, runtime/gamepad.m): while it is on and the window has the keyboard, the window holds the
    pointer -- moved to the window's centre, detached from the mouse and hidden -- and sends the mouse's buttons and
    movement to gamepad.m. It lets go when the window loses the keyboard (Command-Tab, a click elsewhere), during text
@@ -221,6 +225,9 @@ void front_frame_presented(void){
   fprintf(stderr,"[totk-boot] %.3f first presented frame\n",(runtime_now_ns()-bootStartNS)/1e9);
   dispatch_async(dispatch_get_main_queue(), ^{if(!atomic_load(&warmPending)||atomic_load(&titleFree))boot_overlay_hide();});
  }
+#if defined(TOTK_GAME_V143)
+ esp_overlay_frame_presented();
+#endif
 }
 void runtime_boot_progress(const char *stage,uint64_t done,uint64_t total){
  static const char *last;
@@ -373,6 +380,9 @@ static int front_modifier_down(NSEvent *e){
 }
 @end
 static void front_mouse_update(void){   /* main thread; also runtime/gamepad.m's hook when mouse mode changes */
+#if defined(TOTK_GAME_V143)
+ esp_overlay_context_changed();
+#endif
  BOOL want=window&&runtime_mouse_enabled()&&window.isKeyWindow&&!textEntryOpen&&!settingsOpen;
  if(want==mouseHeld)return;
  mouseHeld=want;
@@ -688,6 +698,22 @@ static void settings_editor_keyboard(NSString *prompt,NSString *initial,BOOL dig
 }
 #endif
 #include "settings_panel.h"
+#if defined(TOTK_GAME_V143)
+static TOTKESPOverlay *espOverlay;
+static _Atomic int espPresentPending;
+static void esp_overlay_frame_presented(void) {
+ if (!atomic_load_explicit(&espPresentationWanted,memory_order_relaxed)||
+     atomic_exchange_explicit(&espPresentPending,1,memory_order_relaxed)) return;
+ dispatch_async(dispatch_get_main_queue(), ^{
+  [espOverlay updateFrame];
+  [espOverlay displayIfNeeded];
+  atomic_store_explicit(&espPresentPending,0,memory_order_relaxed);
+ });
+}
+static void esp_overlay_context_changed(void) {
+ if(settingsOpen||textEntryOpen)[espOverlay updateFrame];
+}
+#endif
 /* The live FPS in the menu bar: a menu of the game's own, after its app menu on the left, whose title is the frame rate
    ("60 FPS", "50+50 FPS" while frame interpolation shows generated frames), refreshed twice a second with the value the
    overlay uses. Part of the app's own menu bar, so macOS shows it whenever the game is in front (a status item next to
@@ -948,6 +974,11 @@ void runtime_front_run(void(*callback)(void)){
      corners by the present encoder (gfx/nvn/fps_overlay.c). The box sits under the opaque boot overlay until it is hidden. */
   {TOTKVRMirror *mirror=[[TOTKVRMirror alloc] initWithFrame:window.contentView.bounds];mirror.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;   /* zeldaVR */
    [window.contentView addSubview:mirror positioned:NSWindowBelow relativeTo:bootOverlay];}
+#if defined(TOTK_GAME_V143)
+  esp_catalog();
+  espOverlay=[[TOTKESPOverlay alloc] initWithFrame:window.contentView.bounds];
+  if(espOverlay)[window.contentView addSubview:espOverlay positioned:NSWindowBelow relativeTo:bootOverlay];
+#endif
   TOTKHudBox *box=[[TOTKHudBox alloc] initWithFrame:NSZeroRect];box.autoresizingMask=NSViewMinXMargin|NSViewMinYMargin;
   [window.contentView addSubview:box positioned:NSWindowBelow relativeTo:bootOverlay];hudBox=box;
   TOTKFpsGraph *graph=[[TOTKFpsGraph alloc] initWithFrame:NSZeroRect];[box addSubview:graph];fpsGraphBox=graph;hud_overlay_mode_changed();

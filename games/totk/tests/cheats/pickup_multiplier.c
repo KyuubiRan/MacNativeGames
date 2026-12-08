@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #include <libkern/OSCacheControl.h>
 #include "runtime.h"
-#include "cheats.h"
+#include "common/cheats.h"
 static _Atomic int values[CHEAT_COUNT],available[CHEAT_COUNT];
 int runtime_cheat_available(int k){return available[k];}
 void runtime_cheat_available_set(int k,int on){available[k]=!!on;}
@@ -19,10 +19,10 @@ void runtime_cheat_set(int k,int v){values[k]=v;}
 const _Atomic int *runtime_cheat_switch(int k){return &values[k];}
 void *runtime_hle_wrap_named(void *p,const char *n){(void)n;return p;}
 static uint32_t branch(uint64_t pc,uint64_t to){int64_t d=(int64_t)(to-pc);assert(!(d&3)&&d>=-0x8000000&&d<0x8000000);return 0x14000000|((d>>2)&0x3ffffff);}
-#include "cheats_patch_v143.h"
-#include "cheats_stack_limit_v143.h"
-#include "cheats_pickup_multiplier_v143.h"
-#include "cheats_pickup_full_v143.h"
+#include "v143/cheats_patch_v143.h"
+#include "v143/cheats_stack_limit_v143.h"
+#include "v143/cheats_pickup_multiplier_v143.h"
+#include "v143/cheats_pickup_full_v143.h"
 extern int pickup_multiplier_call(void *,void *,uintptr_t,uintptr_t,uintptr_t);
 extern int pickup_multiplier_cap(void *,int,int,int);
 extern int pickup_multiplier_bundle_call(void *,void *,const void *,int,const uint64_t *);
